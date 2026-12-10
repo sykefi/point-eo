@@ -22,6 +22,11 @@ Nodata and points in the same pixel (**differs from 0.1.x**):
 - Points in the same pixel are reduced to the first of them if they have the same target. If their targets differ, `sample_raster` stops with a list of them: choose `--duplicates first`, `drop_conflicts` or `keep` (no check, every point stays, as before). Library: `sample_raster(..., nodata=, dropna=, duplicates=)`; `SampledPoints` has `duplicates` and `conflicts`, and `dropped` counts every removed point.
 - Tiles written by an earlier version are not reused by `predict`.
 
+Sampling large rasters:
+
+- `sample_raster` reads every raster block that has points once, one band at a time in file order, instead of reading each point separately. With points scattered over a large raster the same blocks were read again and again: on a 285 GB, 47 band Erdas Imagine cube on a slow disk this was hours instead of minutes. The values are the same.
+- It logs its progress: the number of points, the size and blocks of the raster, and every 10 seconds the band, the share done and the estimated time left.
+
 All commands:
 
 - Old spellings that still work during 0.2.x, with a warning: `sample_raster --input` (now `--points`) and `feature_selection --n_features` (now `--n_features_to_select`).

@@ -1,6 +1,7 @@
 """Sampling the bands of a raster at points into a training table"""
 
 import logging
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import numpy as np
 import pandas as pd
 import rasterio as rio
 from rasterio.transform import rowcol
+from rasterio.windows import Window
 
 from point_eo.nodata import (
     check_policy,
@@ -21,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 # What to do with points in the same pixel, see `resolve_duplicates`
 DUPLICATES = ("error", "first", "drop_conflicts", "keep")
+
+# Seconds between the progress messages of `read_pixels`
+PROGRESS_SECONDS = 10
 
 
 @dataclass
@@ -57,6 +62,95 @@ def pixel_index(gdf: gpd.GeoDataFrame, src) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(rows, dtype=int), np.asarray(cols, dtype=int)
 
 
+def duration(seconds: float) -> str:
+    """Seconds as 1h 05min, 3min 20s or 12s"""
+    seconds = round(seconds)
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}min"
+    if minutes:
+        return f"{minutes}min {secs:02d}s"
+    return f"{secs}s"
+
+
+def read_pixels(
+    src, rows: np.ndarray, cols: np.ndarray, masked: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Reads all bands of an open raster at the pixels (rows[i], cols[i]).
+
+    Every block of the raster that has points is read once, one band at a time and
+    in the order of the file. Reading each point separately (`src.sample`) reads
+    the same blocks again and again when the points are not in the order of the
+    raster, which is hours with a large raster over a network or a slow disk.
+
+    Returns the values (points, bands) and a boolean array that is True where a
+    band is nodata according to the mask of the raster (always False if `masked`
+    is False). Points outside the raster get zeros. Progress is logged.
+    """
+    values = np.zeros((len(rows), src.count), dtype=src.dtypes[0])
+    empty = np.zeros(values.shape, dtype=bool)
+    inside = np.flatnonzero(
+        (rows >= 0) & (rows < src.height) & (cols >= 0) & (cols < src.width)
+    )
+    if not len(inside):
+        return values, empty
+
+    # Per band, the points of each block, blocks in row-major order
+    plan = []
+    for band in range(1, src.count + 1):
+        block_height, block_width = src.block_shapes[band - 1]
+        block_cols = -(-src.width // block_width)
+        key = (rows[inside] // block_height) * block_cols + cols[inside] // block_width
+        order = np.argsort(key, kind="stable")
+        key = key[order]
+        starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+        ends = np.r_[starts[1:], len(key)]
+        plan.append((band, inside[order], starts, ends, block_height, block_width))
+    total = sum(len(item[2]) for item in plan)
+    logger.info(
+        "Reading %d points from %d bands: %d blocks of the raster to read",
+        len(inside),
+        src.count,
+        total,
+    )
+
+    started = last = time.monotonic()
+    done = 0
+    for band, points, starts, ends, block_height, block_width in plan:
+        for start, end in zip(starts, ends, strict=True):
+            at = points[start:end]
+            row0 = int(rows[at[0]]) // block_height * block_height
+            col0 = int(cols[at[0]]) // block_width * block_width
+            # rasterio has no type stubs, so ty cannot see the arguments of Window
+            window = Window(
+                col0,  # ty: ignore[too-many-positional-arguments]
+                row0,
+                min(block_width, src.width - col0),
+                min(block_height, src.height - row0),
+            )
+            block = src.read(band, window=window, masked=masked)
+            index = rows[at] - row0, cols[at] - col0
+            values[at, band - 1] = np.ma.getdata(block)[index]
+            if masked:
+                empty[at, band - 1] = np.ma.getmaskarray(block)[index]
+            done += 1
+            now = time.monotonic()
+            if now - last >= PROGRESS_SECONDS:
+                last = now
+                elapsed = now - started
+                logger.info(
+                    "Band %d/%d, %d%% done, %s elapsed, about %s left",
+                    band,
+                    src.count,
+                    100 * done // total,
+                    duration(elapsed),
+                    duration(elapsed / done * (total - done)),
+                )
+    logger.info("Read the points in %s", duration(time.monotonic() - started))
+    return values, empty
+
+
 def sample_points(
     gdf: gpd.GeoDataFrame, src, nodata: float | None = None, dropna: str = "any"
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -72,19 +166,12 @@ def sample_points(
         raise ValueError("The points have no CRS")
     if src.crs is None:
         raise ValueError("The raster has no CRS")
-    points = gdf.geometry.to_crs(src.crs)
-
-    values = np.empty((len(gdf), src.count), dtype=src.dtypes[0])
-    empty = np.zeros(values.shape, dtype=bool)  # True where a band is nodata
-    samples = src.sample(zip(points.x, points.y, strict=True), masked=nodata is None)
-    for i, sample in enumerate(samples):
-        values[i] = np.ma.getdata(sample)
-        empty[i] = np.ma.getmaskarray(sample)
-    if nodata is not None:
-        empty = empty_mask(values, nodata)
 
     rows, cols = pixel_index(gdf, src)
     inside = (rows >= 0) & (rows < src.height) & (cols >= 0) & (cols < src.width)
+    values, empty = read_pixels(src, rows, cols, masked=nodata is None)
+    if nodata is not None:
+        empty = empty_mask(values, nodata)
     return values, inside & valid_pixels(empty.T, dropna)
 
 
@@ -181,8 +268,16 @@ def sample_raster(
         raise ValueError(
             f"No column '{target}' in the points. Columns: {', '.join(gdf.columns)}"
         )
+    logger.info("Read %d points", len(gdf))
     logger.info("Sampling raster %s", raster)
     with rio.open(raster) as src:
+        logger.info(
+            "Raster: %d x %d pixels, %d bands, blocks %d x %d",
+            src.width,
+            src.height,
+            src.count,
+            *reversed(src.block_shapes[0]),
+        )
         warn_if_unmasked(src, nodata)
         values, has_data = sample_points(gdf, src, nodata, dropna)
         rows, cols = pixel_index(gdf, src)
