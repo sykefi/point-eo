@@ -33,6 +33,7 @@ or `python data/make_demo_raster.py` in any environment with `point-eo` installe
 - **CRS**: the raster needs a CRS. If it has none, `predict --assign_crs` sets one for the outputs.
 - **Nodata**: a pixel is nodata when *any* of its bands is, because a classifier needs a measurement in every band. Points on such pixels and outside the raster are left out of the table, and `predict` writes nodata there. `--dropna all` in both commands changes this to *all* bands, and the nodata values of the other bands are then used as if they were measurements. Use the same `--dropna` when training and predicting. The raster should declare its nodata value; if it does not (a warning says so), `--nodata VALUE` gives it, in both commands.
 - **Points in the same pixel** are one observation, not several. Points with the same target are reduced to the first of them. If their targets differ, `sample_raster` stops and lists them; `--duplicates first` keeps the first point, `--duplicates drop_conflicts` drops all of them, and `--duplicates keep` skips the check.
+- **Mask** (optional): a one band raster on the same grid as the input (same size and pixel origin), 1 where points are kept and pixels classified. `sample_raster --mask` drops points where it is 0 or nodata, and `predict --mask` classifies only the pixels where it is not 0, and does not read the tiles that have none. Use the same mask in both, so that the model is trained where it is used. A mask on another grid is an error.
 - **Training table**: comma separated with a decimal point, the target in the first column and one column per feature, as `sample_raster` writes it. Other layouts are read with `--separator`, `--decimal`, `--target` and `--features`.
 
 
@@ -110,11 +111,11 @@ Each run gets its own folder, `<out_folder>\<out_prefix>__<table>__<time>`:
 |------|---------|
 | `model.pkl` | The model bundle: the classifier fitted on all the data, with its class names, feature names, class table, library versions and the table, options and scores of the run. Used by `predict` |
 | `label_map.txt` | The class names in the order of the model |
-| `metrics.json` | Scores over all folds and for each fold, scores per class, the confusion matrix, and the options of the run |
+| `metrics.json` | Scores over all folds and for each fold, scores per class (precision, recall, F1, and for each class against the rest `prevalence`, `average_precision` and `roc_auc` from the probabilities), the confusion matrix, and the options of the run |
 | `metrics.png` | Scores and number of samples per class |
 | `confusion.png` | Confusion matrix |
 | `permutation_importance.png` | Importance of the features (`.csv` with `--save_permutation_importance`) |
-| `predictions.csv` | True and predicted class of every tested sample |
+| `predictions.csv` | Every tested sample: `y_true`, `y_pred`, the probability of every class (`proba_<class>`), the `fold`, the `row` of the training table, and the columns used for the split (such as `x` and `y`). Use the probabilities for precision-recall curves and thresholds |
 | `run.log` | What was printed to the command line |
 
 The scores are also printed, with their standard deviation over the folds. Permutation importance tells how important the different channels are to the final classification.
@@ -168,7 +169,7 @@ point-eo predict ^
     --out_folder test_project\predictions
 ```
 
-If you only need part of the raster, pass a geometry file to the `--extent` parameter. Only the pixels inside the geometry are classified, and the outputs are cropped to its bounds.
+If you only need part of the raster, pass a geometry file to the `--extent` parameter. Only the pixels inside the geometry are classified, and the outputs are cropped to its bounds. `--mask mask.tif` limits the classification to the pixels where a mask raster on the grid of the input is not 0; with a mask that covers a small part of a large raster this is also much faster, because the tiles without mask pixels are not read. Both can be given.
 
 ```cmd
 point-eo predict ^

@@ -12,6 +12,7 @@ import rasterio as rio
 from rasterio.transform import rowcol
 from rasterio.windows import Window
 
+from point_eo.masks import open_mask, sample_mask
 from point_eo.nodata import (
     check_policy,
     empty_mask,
@@ -37,6 +38,7 @@ class SampledPoints:
     duplicates: int = 0  # of those, points removed because of a shared pixel
     conflicts: int = 0  # pixels where the points had different targets
     coords: pd.DataFrame | None = None  # x and y in the raster CRS, if asked for
+    outside_mask: int = 0  # of the dropped, points with data but outside the mask
 
     @property
     def table(self) -> pd.DataFrame:
@@ -239,6 +241,7 @@ def sample_raster(
     dropna: str = "any",
     duplicates: str = "error",
     coords: bool = False,
+    mask: str | Path | None = None,
 ) -> SampledPoints:
     """Samples a raster at points and keeps one point per pixel that has data.
 
@@ -250,6 +253,9 @@ def sample_raster(
       dropna="all" where all bands are (then the nodata values of the other
       bands stay in the table as if they were measurements). The mask of the
       raster tells what is nodata, or the value `nodata` instead
+    - outside `mask`: a one band raster on the grid of `raster`, 1 (or any
+      value but 0 and its nodata) where points are kept. Use the same mask in
+      `predict_raster`, so that the model is trained where it is used
     - with a missing target or a missing (NaN) value in a band
     - in the same pixel as an earlier point with the same target. If the targets
       of points in a pixel differ, `duplicates` decides: "error" (default) raises
@@ -281,6 +287,13 @@ def sample_raster(
         warn_if_unmasked(src, nodata)
         values, has_data = sample_points(gdf, src, nodata, dropna)
         rows, cols = pixel_index(gdf, src)
+        outside_mask = 0
+        if mask is not None:
+            logger.info("Mask %s", mask)
+            with open_mask(src, mask) as mask_src:
+                inside = sample_mask(mask_src, rows, cols)
+            outside_mask = int((has_data & ~inside).sum())
+            has_data &= inside
         xy = gdf.geometry.to_crs(src.crs) if coords else None
 
     bands = [f"band{i}" for i in range(values.shape[1])]
@@ -324,11 +337,12 @@ def sample_raster(
     duplicates_removed = int((~unique).sum())
     if first:
         logger.info(
-            "Dropped %d of %d points: outside the raster, on nodata (%s band) or "
-            "with a missing target",
+            "Dropped %d of %d points: outside the raster, on nodata (%s band), "
+            "outside the mask (%d) or with a missing target",
             first,
             len(keep),
             dropna,
+            outside_mask,
         )
     if conflicts or duplicates_removed:
         logger.info(
@@ -345,6 +359,7 @@ def sample_raster(
         dropped=int((~keep).sum()),
         duplicates=duplicates_removed,
         conflicts=conflicts,
+        outside_mask=outside_mask,
         coords=(
             pd.DataFrame({"x": xy.x, "y": xy.y}).loc[keep].reset_index(drop=True)
             if xy is not None

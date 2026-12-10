@@ -40,6 +40,12 @@ def add_args(subparser):
         "is cropped to its bounds",
     )
     parser.add_argument(
+        "--mask",
+        help="One band raster on the grid of --input_raster. Only pixels where it "
+        "is not 0 are classified, and a tile with none is not read. Use the mask "
+        "that selected the training points. Combines with --extent",
+    )
+    parser.add_argument(
         "--tile_size",
         type=int,
         help="Side of the processing tiles in pixels. Default: chosen from "
@@ -94,6 +100,7 @@ def main(args):
             args.input_raster,
             args.out_folder,
             extent=args.extent,
+            mask=args.mask,
             outputs=OUTPUTS if args.outputs is None else args.outputs,
             class_table=args.class_table,
             tile_size=args.tile_size,

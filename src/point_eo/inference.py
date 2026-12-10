@@ -25,6 +25,7 @@ from rasterio.windows import Window
 from rasterio.windows import transform as window_transform
 from tqdm import tqdm
 
+from point_eo.masks import check_mask_grid, read_mask
 from point_eo.model import (
     ModelBundle,
     as_bundle,
@@ -372,6 +373,7 @@ def predict_raster(
     output_dir: str | Path,
     *,
     extent=None,
+    mask: str | Path | None = None,
     outputs: tuple[str, ...] = OUTPUTS,
     class_table: str | Path | None = None,
     tile_size: int | None = None,
@@ -398,6 +400,10 @@ def predict_raster(
         output_dir: folder for the outputs and, during the run, the tiles
         extent: path or GeoDataFrame, only pixels with their centre inside are
             classified and the output is cropped to its bounds
+        mask: path to a one band raster on the grid of the input, only pixels
+            where it is not 0 (and not nodata) are classified, and it is read
+            before the input: a tile with no pixels inside is not read at all.
+            Combines with `extent`. Use the one that selected the training points
         outputs: which of "proba", "class" and "confidence" to write
         class_table: CSV with the columns code,name[,label][,color] for the class
             raster, instead of the table of the model. Without either, classes are
@@ -461,6 +467,9 @@ def predict_raster(
     with rio.open(input_path) as src:
         bundle.check_bands(src.count, src.descriptions)
         warn_if_unmasked(src, nodata)
+        if mask is not None:
+            with rio.open(mask) as mask_src:
+                check_mask_grid(src, mask_src)
         crs = src.crs
         if assign_crs is not None:
             if crs is not None:
@@ -508,6 +517,8 @@ def predict_raster(
 
         input_file = Path(input_path)
         stat = input_file.stat() if input_file.exists() else None
+        mask_file = None if mask is None else Path(mask)
+        mask_stat = None if mask_file is None else mask_file.stat()
         manifest = {
             "tile_format": TILE_FORMAT,
             "input": str(input_file.resolve()) if stat else str(input_path),
@@ -517,6 +528,9 @@ def predict_raster(
             "extent": None
             if geometry is None
             else hashlib.sha256(shapely.to_wkb(geometry)).hexdigest(),
+            "mask": None
+            if mask_file is None or mask_stat is None
+            else [str(mask_file.resolve()), mask_stat.st_size, mask_stat.st_mtime_ns],
             "tile_size": tile_size,
             "bit_depth": bit_depth,
             "nodata": None if nodata is None else str(float(nodata)),
@@ -537,7 +551,10 @@ def predict_raster(
         if not all(tile_path(tiles_dir, p, w).exists() for p in products.values())
     ]
 
-    with per_thread_dataset(input_path) as dataset:
+    with (
+        per_thread_dataset(input_path) as dataset,
+        per_thread_dataset(mask if mask is not None else input_path) as mask_dataset,
+    ):
 
         def classify(window: Window) -> None:
             source = make_window(
@@ -546,7 +563,15 @@ def predict_raster(
                 window.width,
                 window.height,
             )
+            inside = None
+            if mask is not None:
+                # The mask is read first: most tiles may have nothing to classify
+                inside = read_mask(mask_dataset(), source)
+                if not inside.any():
+                    return
             data, valid = read_window(dataset(), source, nodata, dropna)
+            if inside is not None:
+                valid &= inside
             transform = window_transform(window, grid["transform"])
             if geometry is not None:
                 valid &= geometry_mask(

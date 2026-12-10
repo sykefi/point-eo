@@ -142,7 +142,6 @@ def main(args):
 
 def run(args, run_dir: Path, timestamp: str):
     import numpy as np
-    import pandas as pd
 
     from point_eo import evaluation, plots, training
     from point_eo.importance import importance_frame
@@ -199,7 +198,7 @@ def run(args, run_dir: Path, timestamp: str):
     plots.confusion_figure(
         metrics, title=title, fonts=args.confusion_matrix_fonts
     ).savefig(run_dir / "confusion.png")
-    pd.DataFrame({"y_true": cv.y_true, "y_pred": cv.y_pred}).to_csv(
+    evaluation.cv_predictions(cv, table.extra).to_csv(
         run_dir / "predictions.csv", index=False
     )
 

@@ -64,6 +64,13 @@ Fixes:
 - With `--extent`, only pixels inside the geometry are classified, instead of every cell that touches it.
 - Probabilities are rounded instead of truncated.
 
+Masks and ranking scores:
+
+- New: `sample_raster --mask` and `predict --mask` take a one band raster on the grid of the input (library: `sample_raster(mask=)`, `predict_raster(mask=)`). Points where the mask is 0 or nodata are dropped (`SampledPoints.outside_mask` counts them; they are dropped before the duplicates are decided), and `predict` classifies only the pixels inside. The mask window is read first, so a tile with no pixels inside is not read from the input. Combines with `--extent`. A mask on another grid, or with several bands, is an error; the same grid under another CRS name only warns. The mask file is recorded in the tile manifest, so the tiles of a run with another mask are not reused.
+- `analysis` keeps the probabilities of the cross-validation: `predictions.csv` now has `y_true`, `y_pred`, `proba_<class>`, `fold`, `row` and the columns used for the split (such as `x`, `y`). Before, only `y_true` and `y_pred`. `Fold.proba` and `CrossValidation.proba`, `test_index` and `fold_number` hold them, and `evaluation.cv_predictions` makes the table.
+- `metrics.json` has `prevalence`, `average_precision` and `roc_auc` for each class (that class against the rest, from the probabilities) in `per_class`. They need no threshold, which suits probabilities used as a map of potential occurrence. They are `null` for a class that is missing or the only one in the tested samples.
+- New: `ranking_scores(y_true, proba, classes)`, `evaluate_predictions(..., proba=)` for the same scores of validation points (from `predict_points`), and `group_bootstrap(groups, statistic)`, a bootstrap interval that resamples whole groups, such as field sites, instead of samples.
+
 Other changes:
 
 - New: `predict_points(model, sample_raster(...))` predicts sampled points, such as a validation set, as a GeoDataFrame with `predicted`, `confidence` and `proba_<class>`; features are matched to the model by name. `evaluate_predictions(y_true, y_pred, classes)` returns the metrics and confusion matrix. Library only, no command.

@@ -41,6 +41,11 @@ def add_args(subparser):
         "of them. keep skips the check and keeps every point",
     )
     parser.add_argument(
+        "--mask",
+        help="One band raster on the grid of --input_raster. Points where it is 0 "
+        "(or nodata) are dropped. Use the same mask in predict",
+    )
+    parser.add_argument(
         "--coords",
         action="store_true",
         help="Add the columns x and y (coordinates in the CRS of the raster) to "
@@ -80,12 +85,15 @@ def main(args):
             dropna=args.dropna,
             duplicates=args.duplicates,
             coords=args.coords,
+            mask=args.mask,
         )
     if sampled.target != args.target:
         print(f"Renamed the target column to {sampled.target}")
     print(
         f"Kept {len(sampled.points)} points, dropped {sampled.dropped} "
-        f"({sampled.duplicates} of them in a pixel shared with another point)"
+        f"({sampled.duplicates} of them in a pixel shared with another point"
+        + (f", {sampled.outside_mask} outside the mask" if args.mask else "")
+        + ")"
     )
 
     shp_stem = Path(args.points).stem

@@ -25,6 +25,9 @@ class Fold:
     y_pred: np.ndarray
     importances: np.ndarray | None = None  # (features, repeats)
     test_index: np.ndarray | None = None  # rows of the data that were tested
+    # (tested rows, classes of the whole data): the probabilities of the fold's
+    # model, 0 for a class that its training rows did not have
+    proba: np.ndarray | None = None
 
 
 @dataclass
@@ -39,6 +42,27 @@ class CrossValidation:
     @property
     def y_pred(self) -> np.ndarray:
         return np.concatenate([fold.y_pred for fold in self.folds])
+
+    @property
+    def proba(self) -> np.ndarray | None:
+        """(tested rows, classes) in the order of `y_true`, None if not kept"""
+        if any(fold.proba is None for fold in self.folds):
+            return None
+        return np.concatenate([fold.proba for fold in self.folds])
+
+    @property
+    def test_index(self) -> np.ndarray | None:
+        """Row of the data of each tested sample, in the order of `y_true`"""
+        if any(fold.test_index is None for fold in self.folds):
+            return None
+        return np.concatenate([fold.test_index for fold in self.folds])
+
+    @property
+    def fold_number(self) -> np.ndarray:
+        """Number of the fold of each tested sample, in the order of `y_true`"""
+        return np.concatenate(
+            [np.full(len(fold.y_true), i) for i, fold in enumerate(self.folds)]
+        )
 
 
 def build_random_forest(
@@ -128,7 +152,17 @@ def cross_validate(
     folds = []
     for i, (train, test) in enumerate(splitter.split(X, y, groups)):
         model = clone(estimator).fit(X[train], y[train])
-        fold = Fold(y_true=y[test], y_pred=model.predict(X[test]), test_index=test)
+        proba = np.zeros((len(test), len(classes)))
+        # a class that is missing from the training rows has no column in the model
+        proba[:, np.searchsorted(classes, model.classes_)] = model.predict_proba(
+            X[test]
+        )
+        fold = Fold(
+            y_true=y[test],
+            y_pred=classes[proba.argmax(axis=1)],
+            test_index=test,
+            proba=proba,
+        )
         result = scores(fold.y_true, fold.y_pred)
         logger.info(
             "Fold %d: accuracy %.3f, weighted F1 %.3f",

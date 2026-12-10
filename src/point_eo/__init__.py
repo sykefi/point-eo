@@ -29,6 +29,8 @@ _PUBLIC = {
     "predict_raster": "point_eo.inference",
     "predict_points": "point_eo.inference",
     "evaluate_predictions": "point_eo.evaluation",
+    "ranking_scores": "point_eo.evaluation",
+    "group_bootstrap": "point_eo.evaluation",
     "valid_mask": "point_eo.inference",
     "postprocess_raster": "point_eo.postprocess",
     "set_band_descriptions": "point_eo.postprocess",
