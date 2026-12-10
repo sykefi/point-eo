@@ -62,6 +62,36 @@ def evaluate(cv) -> dict:
     }
 
 
+def evaluate_predictions(y_true, y_pred, classes=None) -> dict:
+    """Metrics of predictions on data that the model was not trained on.
+
+    Labels are compared as strings. `classes` fixes the order of the classes in
+    the result, usually `model.classes`; labels in `y_true` or `y_pred` that are
+    not in it are added at the end, so that nothing is left out of the confusion
+    matrix. Without `classes` they are the sorted labels that occur.
+
+    Returns "n", "classes", "overall" (accuracy, precision, F1), "per_class"
+    (precision, recall, F1 and support; a class without points in `y_true`
+    has support 0) and "confusion_matrix", as in `evaluate`.
+    """
+    y_true = np.asarray(y_true).astype(str)
+    y_pred = np.asarray(y_pred).astype(str)
+    if len(y_true) != len(y_pred):
+        raise ValueError(f"y_true has {len(y_true)} values and y_pred {len(y_pred)}")
+    if len(y_true) == 0:
+        raise ValueError("No predictions to evaluate")
+    classes = [] if classes is None else [str(c) for c in classes]
+    extra = sorted((set(y_true) | set(y_pred)) - set(classes))
+    classes = classes + extra if classes else extra
+    return {
+        "n": len(y_true),
+        "classes": classes,
+        "overall": scores(y_true, y_pred),
+        "per_class": class_scores(y_true, y_pred, classes),
+        "confusion_matrix": confusion_matrix(y_true, y_pred, labels=classes).tolist(),
+    }
+
+
 def report(y_true, y_pred) -> str:
     """The classification report of scikit-learn, as text"""
     return classification_report(y_true, y_pred, zero_division=0)

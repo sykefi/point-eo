@@ -16,6 +16,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import rasterio as rio
 import shapely
 from joblib import cpu_count
@@ -24,7 +25,13 @@ from rasterio.windows import Window
 from rasterio.windows import transform as window_transform
 from tqdm import tqdm
 
-from point_eo.model import as_bundle, load_model, model_name
+from point_eo.model import (
+    ModelBundle,
+    as_bundle,
+    default_feature_names,
+    load_model,
+    model_name,
+)
 from point_eo.nodata import (
     check_policy,
     empty_mask,
@@ -41,6 +48,7 @@ from point_eo.postprocess import (
     quantize,
     write_class_files,
 )
+from point_eo.sampling import SampledPoints
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +97,67 @@ def predict_array(
     if valid.any():
         proba[:, valid] = bundle.estimator.predict_proba(data[:, valid].T).T
     return proba
+
+
+def feature_columns(bundle: ModelBundle, sampled: SampledPoints) -> list[str]:
+    """The columns of the sampled points to give the model, in its feature order.
+
+    A model with feature names gets the columns of those names, so the order of
+    the bands in the points does not matter and extra bands are left out. A
+    model without names (or with the default band0, band1, ...) gets the bands
+    in raster order, and their number must match.
+    """
+    names = bundle.feature_names
+    if names is None or names == default_feature_names(len(names)):
+        bundle.check_bands(len(sampled.bands))
+        return list(sampled.bands)
+    available = [c for c in sampled.table.columns if c != sampled.target]
+    missing = [n for n in names if n not in available]
+    if missing:
+        raise ValueError(
+            f"The model has features that the sampled points do not: "
+            f"{', '.join(missing)}. The points have: {', '.join(available)}. "
+            f"Give sample_raster the same band_names as in training"
+        )
+    return list(names)
+
+
+def predict_points(model, sampled: SampledPoints) -> gpd.GeoDataFrame:
+    """Predicts the points of `sample_raster`, for example a validation set.
+
+    Args:
+        model: a `ModelBundle`, a path to a pickle or a fitted classifier with
+            `predict_proba`
+        sampled: the result of `sample_raster`. The features are taken by name
+            if the model knows them (see `feature_columns`), so sample the
+            validation points with the `band_names` of the training points.
+
+    Returns:
+        A GeoDataFrame of the sampled points with the columns `predicted` (the
+        most probable class), `confidence` (its probability) and
+        `proba_<class>` for every class, in the order of `model.classes`. The
+        values are the same as `predict_raster` gives for the pixels, before
+        they are scaled to integers.
+    """
+    bundle = (
+        load_model(model)[0] if isinstance(model, (str, Path)) else as_bundle(model)
+    )
+    points = sampled.points
+    new = [
+        "predicted",
+        "confidence",
+        *(f"proba_{c}" for c in bundle.classes),
+    ]
+    clash = [c for c in new if c in points.columns]
+    if clash:
+        raise ValueError(f"The points already have the columns {', '.join(clash)}")
+
+    columns = feature_columns(bundle, sampled)
+    proba = bundle.estimator.predict_proba(sampled.table[columns].to_numpy())
+    result = pd.DataFrame(proba, columns=new[2:], index=points.index).astype("float32")
+    result.insert(0, "confidence", proba.max(axis=1).astype("float32"))
+    result.insert(0, "predicted", np.array(bundle.classes)[proba.argmax(axis=1)])
+    return gpd.GeoDataFrame(pd.concat([points, result], axis=1), crs=points.crs)
 
 
 def make_window(col_off: int, row_off: int, width: int, height: int) -> Window:

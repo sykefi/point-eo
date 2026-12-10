@@ -35,7 +35,7 @@ All commands:
 - Dependencies: `dask`, `scipy`, `xarray` and `rioxarray` are no longer required (the package does not import them; `pip install point-eo[notebook]` adds the last two for the demo notebook), and the remaining ones have lower bounds. CI installs the built wheel with pip, without conda, and runs the fast tests on it.
 - scikit-learn has no upper version limit (before: below 1.6). The pixi environment has 1.9.1.
 - `--version` and help texts for every command and argument. `--help` starts faster.
-- Public Python API: `from point_eo import ModelBundle, load_model, read_table, sample_raster, build_random_forest, cross_validate, select_features, predict_array, predict_raster, valid_mask, postprocess_raster, set_band_descriptions`. The names are imported on first use, so `import point_eo` stays fast. `point_eo.__version__` comes from the installed package's metadata (`pyproject.toml` is the only place with the version), and is `unknown` when the source tree is not installed. The demo notebook trains a model with the library and uses these names.
+- Public Python API: `from point_eo import ModelBundle, load_model, read_table, sample_raster, build_random_forest, cross_validate, select_features, predict_array, predict_raster, predict_points, evaluate_predictions, valid_mask, postprocess_raster, set_band_descriptions`. The names are imported on first use, so `import point_eo` stays fast. `point_eo.__version__` comes from the installed package's metadata (`pyproject.toml` is the only place with the version), and is `unknown` when the source tree is not installed. The demo notebook trains a model with the library and uses these names.
 - Python modules `point_eo.tables`, `training`, `evaluation`, `plots`, `importance`, `selection` and `sampling` (`sample_raster`, `read_band_names`), and `postprocess.set_band_descriptions`. The command modules are in `point_eo.cli` (before `point_eo.scripts`) and are thin. `python -m point_eo.cli` still works.
 - `feature_selection` reports permutation importance on held-out folds (5-fold cross-validation, 10 repetitions), as `analysis` does. Before, it was computed on the data the forest was fitted on, which a forest nearly memorises, so the ranking was biased. The reported F1 comes from the same cross-validation.
 - `sample_raster` logs the number of dropped points; `--band_names` and `--rename_target` mismatches are `ValueError`s. `set_band_description` raises if the count of descriptions differs from the bands.
@@ -66,6 +66,7 @@ Fixes:
 
 Other changes:
 
+- New: `predict_points(model, sample_raster(...))` predicts sampled points, such as a validation set, as a GeoDataFrame with `predicted`, `confidence` and `proba_<class>`; features are matched to the model by name. `evaluate_predictions(y_true, y_pred, classes)` returns the metrics and confusion matrix. Library only, no command.
 - Python functions `point_eo.inference.predict_array` and `predict_raster`, replacing `create_cell_grid`, `calculate` and `merge_folder`.
 - `analysis` and `feature_selection` treat all class labels as strings. Numbers are therefore sorted as text (`1, 10, 2`) in reports and in the label map. A missing target value is an error.
 - No command requires the GDAL Python bindings.
