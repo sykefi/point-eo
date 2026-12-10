@@ -334,3 +334,54 @@ def test_select_features(training_table):
     assert len(selected) == 2
     assert set(selected) <= set(names)
     assert not hasattr(model, "classes_")  # the estimator is not fitted
+
+
+def test_smaller_tree_options_reach_the_model(tmp_path, training_table):
+    model = analysis(
+        training_table,
+        tmp_path,
+        "--min_samples_leaf",
+        7,
+        "--max_samples",
+        0.5,
+    )
+
+    assert model.min_samples_leaf == 7
+    assert model.max_samples == 0.5
+
+
+def test_tree_options_shrink_the_forest(training_table):
+    from point_eo import training
+
+    X = training_table.iloc[:, 1:].to_numpy()
+    y = training_table["target"].astype(str).to_numpy()
+
+    full = training.build_random_forest(n_estimators=5, random_state=0).fit(X, y)
+    small = training.build_random_forest(
+        n_estimators=5, min_samples_leaf=10, max_samples=50, random_state=0
+    ).fit(X, y)
+
+    nodes = lambda forest: sum(t.tree_.node_count for t in forest.estimators_)  # noqa: E731
+    assert nodes(small) < nodes(full)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("1000", 1000), ("1", 1), ("0.3", 0.3)],
+)
+def test_sample_size_accepts_counts_and_fractions(text, expected):
+    from point_eo.cli.common import sample_size
+
+    value = sample_size(text)
+    assert value == expected
+    assert type(value) is type(expected)
+
+
+@pytest.mark.parametrize("text", ["0", "-5", "1.0", "1.5", "0.0", "abc"])
+def test_sample_size_rejects_other_values(text):
+    import argparse
+
+    from point_eo.cli.common import sample_size
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        sample_size(text)

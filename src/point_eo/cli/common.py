@@ -63,6 +63,22 @@ def positive_int(value: str) -> int:
     return number
 
 
+def sample_size(value: str) -> int | float:
+    """A number of rows (an integer, 1 or more) or a fraction of them (0 to 1)"""
+    try:
+        number = int(value) if value.strip().isdigit() else float(value)
+    except ValueError:
+        number = 0
+    if isinstance(number, int) and number >= 1:
+        return number
+    if isinstance(number, float) and 0 < number < 1:
+        return number
+    raise argparse.ArgumentTypeError(
+        f"must be a number of rows (1 or more) or a fraction between 0 and 1, "
+        f"not {value}"
+    )
+
+
 def name_list(value: str) -> list[str]:
     names = [name.strip() for name in value.split(",") if name.strip()]
     if not names:

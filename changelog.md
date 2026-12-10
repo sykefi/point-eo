@@ -12,6 +12,7 @@ Training:
 - `metrics.json` is new. The results are also reported with their standard deviation over the folds and with macro F1, and a class with fewer samples than folds gives a warning.
 - New: `--target` and `--features` in `analysis` and `feature_selection` name the target and feature columns, instead of the first column and the rest.
 - New: `--cv spatial_blocks` (with `--block_size`, `--x_column`, `--y_column`) and `--cv group` (with `--group_column`) cross-validate with whole blocks or groups in each fold (`StratifiedGroupKFold`), so that close-by points do not inflate the scores. The columns used for the split are not features. `random` stays the default. `sample_raster --coords` writes the columns `x` and `y` for this.
+- New: `analysis --min_samples_leaf` and `--max_samples` (a count of rows or a fraction) make the trees smaller, and cross-validation frees each fold's forest before fitting the next. For training tables large enough to run out of memory; together with `--max_depth`, `--n_estimators` and `--no_permutation_importance`. The defaults are unchanged. Library: `build_random_forest(min_samples_leaf=, max_samples=)`.
 - The legend of the metrics figure is no longer cut off.
 - Each run has its own log file, without colour codes. The output is no longer coloured.
 

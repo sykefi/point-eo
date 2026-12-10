@@ -46,12 +46,19 @@ def build_random_forest(
     n_estimators: int = 100,
     criterion: str = "gini",
     max_depth: int | None = None,
+    min_samples_leaf: int = 1,
+    max_samples: int | float | None = None,
     random_state: int | None = None,
 ) -> RandomForestClassifier:
+    """A random forest using all the cores. min_samples_leaf and max_samples
+    (rows per tree: a count, or a fraction of the rows) make the trees smaller,
+    which saves memory and the size of the saved model"""
     return RandomForestClassifier(
         n_estimators=n_estimators,
         criterion=criterion,
         max_depth=max_depth,
+        min_samples_leaf=min_samples_leaf,
+        max_samples=max_samples,
         random_state=random_state,
         n_jobs=-1,
     )
@@ -137,4 +144,5 @@ def cross_validate(
                 n_repeats=importance_repeats,
             )
         folds.append(fold)
+        del model  # a forest can be large: free it before the next fold
     return CrossValidation(classes=[str(c) for c in classes], folds=folds)

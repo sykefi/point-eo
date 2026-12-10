@@ -15,6 +15,7 @@ from point_eo.cli.common import (
     load_table,
     log_handlers,
     positive_int,
+    sample_size,
 )
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,22 @@ def add_args(subparser):
         type=positive_int,
         help="The maximum depth of the trees. Default: no limit",
     )
+    parser.add_argument(
+        "--min_samples_leaf",
+        type=positive_int,
+        default=1,
+        help="The minimum number of samples in a leaf of a tree. Larger values "
+        "(for example 5-20) make the trees smaller, which saves memory and "
+        "makes the model file smaller and faster to use. Default 1",
+    )
+    parser.add_argument(
+        "--max_samples",
+        type=sample_size,
+        help="The number of samples each tree is trained on, drawn with "
+        "replacement: a count (100000) or a fraction of the data (0.3). Fewer "
+        "samples make the trees smaller and the training faster. Default: as "
+        "many as the data has",
+    )
 
 
 def make_run_dir(out_folder: Path, name: str) -> Path:
@@ -145,6 +162,8 @@ def run(args, run_dir: Path, timestamp: str):
         n_estimators=args.n_estimators,
         criterion=args.criterion,
         max_depth=args.max_depth,
+        min_samples_leaf=args.min_samples_leaf,
+        max_samples=args.max_samples,
         random_state=args.random_seed,
     )
     logger.info("Random forest parameters: %s\n", model.get_params())
