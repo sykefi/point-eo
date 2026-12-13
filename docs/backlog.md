@@ -4,7 +4,7 @@ Ideas and open items left over from the 0.2.0 rewrite. The analysis and plans th
 
 ## Release
 
-- Merge `dev` into `main` by pull request and tag 0.2.0.
+- Add the last features, then date the changelog, merge `dev` into `sykefi/point-eo` `main` by pull request, tag `v0.2.0` there and give the README an install command pinned to the tag.
 - Test the commands of `docs/demo.md` in CI (a shell script that the guide mirrors).
 - Open: aim for 1.0.0 once the model bundle and public API have settled.
 - Open: rewrite git history to drop the large raster files (about 86 MB packed). Only with the agreement of everyone with a clone or fork, including `sykefi/point-eo`.
@@ -13,7 +13,7 @@ Ideas and open items left over from the 0.2.0 rewrite. The analysis and plans th
 
 - Prediction on a national-scale input or network storage. Benchmarks so far are on the demo raster (8888×7248 at most), where tiles took 58 s with 16 workers.
 - Whether QGIS shows class names from the raster attribute table or only from the `.qml`; older QGIS and GDAL versions were not tested.
-- The lower bounds in `pyproject.toml` are guesses; only the latest versions were tested. Python `<3.13` was not retested.
+- Lower bounds in `pyproject.toml`: the fast tests passed at them on Python 3.10 (2026-12-13). The slow tests were not run at the lower bounds, and CI does not test them.
 
 ## Features
 

@@ -18,7 +18,7 @@ See the [demo notebook](docs/demo_notebook.ipynb) for a demo of the Python API.
 
 ## Installation
 
-`point-eo` needs Python 3.10–3.12 and installs with plain `pip`. In a virtual environment:
+`point-eo` needs Python 3.10 or newer and installs with plain `pip`. In a virtual environment:
 
 ```cmd
 python -m venv .venv

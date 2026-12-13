@@ -32,10 +32,11 @@ All commands:
 
 - Old spellings that still work during 0.2.x, with a warning: `sample_raster --input` (now `--points`) and `feature_selection --n_features` (now `--n_features_to_select`).
 - Abbreviated arguments are not accepted.
-- Dependencies: `dask`, `scipy`, `xarray` and `rioxarray` are no longer required (the package does not import them; `pip install point-eo[notebook]` adds the last two for the demo notebook), and the remaining ones have lower bounds. CI installs the built wheel with pip, without conda, and runs the fast tests on it.
+- Dependencies: `dask`, `scipy`, `xarray` and `rioxarray` are no longer required (the package does not import them; `pip install point-eo[notebook]` adds the last two for the demo notebook), and the remaining ones have lower bounds (geopandas 1.0 or newer). CI installs the built wheel with pip, without conda, and runs the fast tests on it.
 - scikit-learn has no upper version limit (before: below 1.6). The pixi environment has 1.9.1.
+- Python has no upper version limit (before: below 3.13). The pixi environment has 3.12; CI also installs the wheel on 3.14.
 - `--version` and help texts for every command and argument. `--help` starts faster.
-- Public Python API: `from point_eo import ModelBundle, load_model, read_table, sample_raster, build_random_forest, cross_validate, select_features, predict_array, predict_raster, predict_points, evaluate_predictions, valid_mask, postprocess_raster, set_band_descriptions`. The names are imported on first use, so `import point_eo` stays fast. `point_eo.__version__` comes from the installed package's metadata (`pyproject.toml` is the only place with the version), and is `unknown` when the source tree is not installed. The demo notebook trains a model with the library and uses these names.
+- Public Python API: `from point_eo import ModelBundle, load_model, read_table, TrainingTable, sample_raster, SampledPoints, build_random_forest, cross_validate, select_features, predict_array, predict_raster, predict_points, evaluate_predictions, ranking_scores, group_bootstrap, valid_mask, postprocess_raster, set_band_descriptions`. The names are imported on first use, so `import point_eo` stays fast. `point_eo.__version__` comes from the installed package's metadata (`pyproject.toml` is the only place with the version), and is `unknown` when the source tree is not installed. The demo notebook trains a model with the library and uses these names.
 - Python modules `point_eo.tables`, `training`, `evaluation`, `plots`, `importance`, `selection` and `sampling` (`sample_raster`, `read_band_names`), and `postprocess.set_band_descriptions`. The command modules are in `point_eo.cli` (before `point_eo.scripts`) and are thin. `python -m point_eo.cli` still works.
 - `feature_selection` reports permutation importance on held-out folds (5-fold cross-validation, 10 repetitions), as `analysis` does. Before, it was computed on the data the forest was fitted on, which a forest nearly memorises, so the ranking was biased. The reported F1 comes from the same cross-validation.
 - `sample_raster` logs the number of dropped points; `--band_names` and `--rename_target` mismatches are `ValueError`s. `set_band_description` raises if the count of descriptions differs from the bands.
@@ -86,6 +87,8 @@ Project and demo:
 - The figures of `demo.md` are drawn again from the new outputs by `docs/make_figures.py` (matplotlib, not QGIS). `05_32_sparsely_vegetated.png` is now `05_32_moors_and_heathland.png`.
 
 ## 0.1.1
+
+Not released separately: these fixes are first released in 0.2.0.
 
 Fixes for commands that gave wrong or missing results without an error. Some outputs differ from 0.1.0. Models do not need to be retrained.
 

@@ -8,11 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The environment is managed with pixi; everything is configured in `pyproject.toml` and locked in `pixi.lock`. GDAL comes from conda-forge. The Python `osgeo` bindings are optional: only `postprocess.write_attribute_table` imports them, and it does nothing without them.
 
-Runtime dependencies are listed twice (with lower bounds, which are untested guesses; `rioxarray` and `xarray` are only the `notebook` extra in `[project]`, `dask` and `scipy` are not used): `[project] dependencies` (for pip users, without GDAL) and `[tool.pixi.dependencies]` (conda-forge, takes precedence). Add new ones to both.
+Runtime dependencies are listed twice (with lower bounds; on 2026-12-13 the fast tests passed at them on Python 3.10; geopandas is `>=1.0` because of `union_all`; `rioxarray` and `xarray` are only the `notebook` extra in `[project]`, `dask` and `scipy` are not used): `[project] dependencies` (for pip users, without GDAL) and `[tool.pixi.dependencies]` (conda-forge, takes precedence). Add new ones to both.
 
 `ipykernel` (conda-forge, `[tool.pixi.feature.dev.dependencies]`, also in the `notebook` extra) lets VS Code run `docs/demo_notebook.ipynb`: after `pixi install`, pick the interpreter `.pixi/envs/default/bin/python` as the kernel.
 
-No dependency has an upper version limit; only Python has one (`<3.13`, not retested). Tests train their own models, so do not commit pickles.
+Neither Python nor the dependencies have an upper version limit; the pixi environment has Python 3.12, and on 2026-12-13 the fast tests passed on 3.13 and 3.14. Tests train their own models, so do not commit pickles.
 
 ## Commands
 
@@ -34,7 +34,7 @@ pixi run format          # ruff format . (format-check only checks)
 pixi run typecheck       # ty check src
 ```
 
-ruff (rules `E,F,I,B,UP,PTH,NPY,PD,SIM,RUF`, line length 88, `py310`; configured in `pyproject.toml`) checks and formats the whole repository, tests and notebook included. ty checks `src/` only and must stay clean: rasterio has no type stubs, so a few false positives carry a targeted `# ty: ignore[rule]` with the reason (`make_window` in `inference.py` wraps `Window(...)` for that). The first `ruff format` pass is listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). CI (`.github/workflows/test.yml`) runs a `lint` job (ruff and ty, Linux), `pixi run test` on Linux and Windows, and a `wheel` job that pip installs the built wheel in a plain Python 3.12 and runs the fast tests on it.
+ruff (rules `E,F,I,B,UP,PTH,NPY,PD,SIM,RUF`, line length 88, `py310`; configured in `pyproject.toml`) checks and formats the whole repository, tests and notebook included. ty checks `src/` only and must stay clean: rasterio has no type stubs, so a few false positives carry a targeted `# ty: ignore[rule]` with the reason (`make_window` in `inference.py` wraps `Window(...)` for that). The first `ruff format` pass is listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). CI (`.github/workflows/test.yml`) runs a `lint` job (ruff and ty, Linux), `pixi run test` on Linux and Windows, and a `wheel` job that pip installs the built wheel in a plain Python 3.12 and 3.14 (Linux and Windows) and runs the fast tests on it.
 
 ## Tests
 
@@ -78,6 +78,8 @@ Permutation importance in `analysis` is always seeded with 42, not with `--rando
 The 0.2.0 rewrite is finished; the analysis and plans behind it were removed (git history, `docs/plans/claude/`, up to `d7cae86`, has the bug list `B1`–`B35` and the reasoning). `docs/backlog.md` lists what is left: merging `dev` into `main` and tagging 0.2.0, testing the guide's commands in CI, and some optional features.
 
 Decided: 0.x releases may break compatibility (1.0.0 timing is open); old `.pkl` models need not keep loading; from 0.2.0 all class labels are treated as strings, with numbered codes in the class raster; output formats may change with a warning that they differ from 0.1.0. The demo keeps its area and CORINE points; all other demo and test data can be replaced. The demo's `corine` values are values of the Finnish 20 m Corine 2018 raster; `data/demo_classes.csv` names them. The demo raster is the Syke 2018 mosaic window in `EPSG:3067`, nodata 0 declared, no masking (the service has data outside Finland). It is not tracked: `pixi run demo-data` (`data/make_demo_raster.py`, needs a network, leaves an existing file alone) downloads it, `pixi run test` depends on that task, and `tests/test_all.py` skips without the raster. `docs/make_figures.py` draws the figures of `demo.md` from a demo run. The notebook writes `docs/predict_output/` (ignored). The README keeps the `sykefi/point-eo` URL. `../fingeo-dev` has fetchers for Finnish data; do not add it as a dependency.
+
+Releases are tagged `vX.Y.Z` on `sykefi/point-eo`, the upstream of the `origin` fork. Its only tag is `v0.1.0`; 0.1.1 was never merged there or tagged, and the next release is 0.2.0. As of 2026-12-13, 0.2.0 waits for a few more features before it is tagged.
 
 ## Documentation and releases
 
