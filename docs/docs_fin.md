@@ -89,7 +89,10 @@ PowerShellissä `` ` `` ja UNIX-komentorivillä `\`).
        --out_folder test_project\predictions
    ```
 
-   `predict` lukee rasterista ne kanavat, joita malli käyttää.
+   `predict` lukee rasterista ne kanavat, joita malli käyttää. Jos ne ovat eri
+   kohdissa kuin opetusrasterissa, ne etsitään kanavakuvausten perusteella.
+   Kanavat voi myös antaa itse mallin piirteiden järjestyksessä, esim.
+   `--bands 8,7,3`.
 
    Tulokset ovat Cloud Optimized GeoTIFF -rastereita, joiden koordinaatisto ja
    ruudukko ovat samat kuin syöterasterissa:

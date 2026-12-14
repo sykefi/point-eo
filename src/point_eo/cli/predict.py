@@ -2,11 +2,25 @@
 Classifies a raster: probabilities, classes and confidence
 """
 
+import argparse
+
 from point_eo.cli.common import FORMAT_NOTE, add_nodata_args, log_handlers
 
 
 def output_list(value):
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def band_list(value):
+    try:
+        numbers = [int(item) for item in value.split(",")]
+    except ValueError:
+        numbers = []
+    if not numbers or min(numbers) < 1:
+        raise argparse.ArgumentTypeError(
+            f"must be band numbers from 1 like 8,7,3, not {value}"
+        )
+    return numbers
 
 
 def add_args(subparser):
@@ -22,6 +36,13 @@ def add_args(subparser):
         "--input_raster", required=True, help="The input raster to be classified"
     )
     parser.add_argument("--out_folder", required=True, help="Output folder")
+    parser.add_argument(
+        "--bands",
+        type=band_list,
+        help="Raster bands to read, as numbers from 1 in the order of the features "
+        "of the model, such as 8,7,3. Default: the bands the model was trained "
+        "on, found by their names if the raster has them elsewhere",
+    )
     parser.add_argument(
         "--outputs",
         type=output_list,
@@ -103,6 +124,7 @@ def main(args):
             mask=args.mask,
             outputs=OUTPUTS if args.outputs is None else args.outputs,
             class_table=args.class_table,
+            bands=args.bands,
             tile_size=args.tile_size,
             workers=args.workers,
             memory_mb=args.memory_mb,

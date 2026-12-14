@@ -111,6 +111,7 @@ def test_gpkg_keeps_attributes_in_the_raster_crs(
     metadata = pyogrio.read_info(path)["layer_metadata"]
     assert metadata[tables.TARGET_KEY] == "target"
     assert json.loads(metadata[tables.BANDS_KEY]) == BAND_COLUMNS
+    assert json.loads(metadata[tables.DESCRIPTIONS_KEY]) == [None] * BANDS
 
 
 def test_minimal_csv_and_shp(tmp_path, site_points, raster_path):
@@ -140,6 +141,8 @@ def test_bands_are_named_by_their_descriptions(tmp_path, site_points, described_
     path = sample(site_points, described_path, tmp_path / "out")
 
     assert list(gpd.read_file(path).columns)[3:-1] == NAMES
+    table = tables.read_table(path)
+    assert table.raster_descriptions == NAMES
 
 
 @pytest.mark.parametrize("descriptions", [["a", "A", "b", "c"], ["a", "", "b", "c"]])

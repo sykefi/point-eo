@@ -9,9 +9,11 @@ from typing import Any
 import pandas as pd
 
 # Layer metadata of the GeoPackage that `sample_raster` writes: the target column,
-# and the band columns in the order of the raster (a JSON list)
+# the band columns in the order of the raster (a JSON list), and the band
+# descriptions of the raster itself (a JSON list, null for a band without one)
 TARGET_KEY = "point_eo_target"
 BANDS_KEY = "point_eo_bands"
+DESCRIPTIONS_KEY = "point_eo_descriptions"
 
 
 @dataclass
@@ -24,6 +26,8 @@ class TrainingTable:
     # Raster band number (from 1) of each feature, None for a feature that is not
     # a sampled band. None if the bands are not known (CSV)
     feature_bands: list[int | None] | None = None
+    # Band descriptions of all bands of the sampled raster, None if not known
+    raster_descriptions: list[str | None] | None = None
     crs: Any = None  # pyproj CRS of the coordinates in extra, if they were read
 
     @property
@@ -212,14 +216,17 @@ def read_table(
             if kept is None
             else pd.concat([kept.drop(columns=xy.columns, errors="ignore"), xy], axis=1)
         )
-    feature_bands = None
+    feature_bands = descriptions = None
     if bands is not None:
         feature_bands = [bands.index(f) + 1 if f in bands else None for f in features]
+        if DESCRIPTIONS_KEY in metadata:
+            descriptions = json.loads(metadata[DESCRIPTIONS_KEY])
     return TrainingTable(
         features=df[features],
         target=y.astype(str),
         extra=kept,
         feature_bands=feature_bands,
+        raster_descriptions=descriptions,
         crs=crs,
     )
 

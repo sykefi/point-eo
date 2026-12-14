@@ -1,6 +1,6 @@
 # GeoPackage samples, explicit features, spatial CV by default
 
-Planned and implemented 2026-12-14. All the proposals below were accepted.
+Planned and implemented 2026-12-14. All the proposals below were accepted. The band matching of step 2 was changed the same day: the model also stores the training raster's band descriptions and follows them (see CLAUDE.md).
 
 ## Why
 

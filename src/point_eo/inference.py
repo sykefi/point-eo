@@ -54,7 +54,7 @@ from point_eo.sampling import SampledPoints
 logger = logging.getLogger(__name__)
 
 # Bump when tiles written by an older version cannot be reused
-TILE_FORMAT = 3
+TILE_FORMAT = 4
 
 OUTPUTS = ("proba", "class", "confidence")
 
@@ -119,7 +119,8 @@ def feature_columns(bundle: ModelBundle, sampled: SampledPoints) -> list[str]:
     if names is not None and all(n in sampled.bands for n in names):
         return list(names)
     if names is None or default_band_numbers(names) is not None:
-        return [sampled.bands[i - 1] for i in bundle.check_bands(len(sampled.bands))]
+        numbers = bundle.check_bands(len(sampled.bands), sampled.descriptions)
+        return [sampled.bands[i - 1] for i in numbers]
     missing = [n for n in names if n not in sampled.bands]
     raise ValueError(
         f"The model has features that the sampled points do not: "
@@ -388,6 +389,7 @@ def predict_raster(
     mask: str | Path | None = None,
     outputs: tuple[str, ...] = OUTPUTS,
     class_table: str | Path | None = None,
+    bands: list[int] | None = None,
     tile_size: int | None = None,
     workers: int | None = None,
     memory_mb: int = 4096,
@@ -422,6 +424,8 @@ def predict_raster(
         class_table: CSV with the columns code,name[,label][,color] for the class
             raster, instead of the table of the model. Without either, classes are
             numbered from 1
+        bands: the raster bands to read, numbers from 1 in the order of the
+            features of the model. Default: found by `ModelBundle.check_bands`
         tile_size: side of the tiles in pixels, chosen from workers and memory_mb
             if not given
         workers: tiles classified at the same time, default the number of CPUs
@@ -479,7 +483,7 @@ def predict_raster(
     out_paths = {key: out_dir / f"{name}_{p.suffix}.tif" for key, p in products.items()}
 
     with rio.open(input_path) as src:
-        indexes = bundle.check_bands(src.count, src.descriptions)
+        indexes = bundle.check_bands(src.count, src.descriptions, bands)
         warn_if_unmasked(src, nodata)
         if mask is not None:
             with rio.open(mask) as mask_src:
@@ -546,6 +550,7 @@ def predict_raster(
             if mask_file is None or mask_stat is None
             else [str(mask_file.resolve()), mask_stat.st_size, mask_stat.st_mtime_ns],
             "tile_size": tile_size,
+            "bands": indexes,
             "bit_depth": bit_depth,
             "nodata": None if nodata is None else str(float(nodata)),
             "dropna": dropna,

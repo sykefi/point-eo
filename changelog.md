@@ -53,7 +53,9 @@ All commands:
 
 Bands of the model:
 
-- A model remembers the raster band number of each feature (`ModelBundle.feature_bands`), and `predict` reads only those bands, in the order of the features, and judges nodata on them. The raster needs at least the highest of these numbers, not exactly as many bands as features. A model without band numbers finds its bands by the band descriptions, or by default names (`band0` is band 1), and otherwise by position. A model with a feature that is not a raster band cannot classify rasters.
+- A model remembers the raster band number of each feature and the band descriptions of the training raster (`ModelBundle.feature_bands`, `raster_descriptions`). `predict` reads only those bands, in the order of the features, and judges nodata on them. If the raster has the descriptions at other positions (another order, more bands, only the needed ones), the bands are found by them; without descriptions, or with different ones, the training band numbers are used with a warning; if only some of the needed bands can be found at other positions, it is an error.
+- A model trained from a CSV finds its bands by the feature names in the band descriptions, or by default names (`band0` is band 1), and otherwise by position. A model with a feature that is not a raster band cannot classify rasters.
+- New: `predict --bands 8,7,3` (library: `predict_raster(bands=)`) gives the raster bands to read, in the order of the features.
 - `ModelBundle.check_bands` returns the band numbers that are read, and `predict_array` takes the bands of the features. Model format 2; tiles of earlier runs are not reused.
 
 Command line of `predict` and post-processing:

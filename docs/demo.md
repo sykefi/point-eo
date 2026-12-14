@@ -193,9 +193,25 @@ point-eo predict ^
 
 ## Which bands the model reads
 
-A model made from a `sample_raster` GeoPackage remembers the band number of every feature, and `predict` reads those bands of the input, in the order of the features. The raster needs to have at least as many bands as the highest of these numbers, and `predict` warns if its band descriptions differ from the feature names.
+A model made from a `sample_raster` GeoPackage remembers the band number of every feature, and the band descriptions of the training raster. `predict` reads only those bands, in the order of the features, and finds them again if the raster is laid out differently:
 
-A model that does not have the band numbers (trained from a CSV) finds the bands by matching the feature names to the band descriptions, or from the names `band0`, `band1`, .... Failing that, the raster must have exactly as many bands as the model has features, in the same order.
+| The raster to predict | Bands read |
+|---|---|
+| Has the training descriptions at the training band numbers | The training band numbers |
+| Has the description of every needed band exactly once, at other positions | The bands with those descriptions, printed to the log. The order can differ, and the raster can have more bands or only the needed ones |
+| Has no band descriptions | The training band numbers, with a warning that they cannot be checked |
+| Has other descriptions, none of a needed band at another position (for example another year, with the dates in the names) | The training band numbers, with a warning: check that the raster has the same layout |
+| Has some needed descriptions at other positions, but not all can be found | None: `predict` stops with an error |
+
+The descriptions compared are those of the raster, so names given with `sample_raster --band_names` do not matter here. Programs do not all keep descriptions: `gdal_merge.py -separate` drops them. Names such as `Layer_1`, `Layer_2`, which Erdas Imagine gives to unnamed bands, say nothing about the content, so a different order of such bands cannot be detected.
+
+To choose the bands yourself, give their numbers in the order of the features of the model (the order printed by `analysis`, and `features` in `metrics.json`):
+
+```
+--bands 8,7,3
+```
+
+A model trained from a CSV does not know the training raster. It finds the bands by matching the feature names to the band descriptions, or from the names `band0`, `band1`, .... Failing that, the raster must have exactly as many bands as the model has features, in the same order. `--bands` works with these models too.
 
 ## Outputs
 

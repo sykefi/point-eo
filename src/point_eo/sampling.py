@@ -20,7 +20,12 @@ from point_eo.nodata import (
     valid_pixels,
     warn_if_unmasked,
 )
-from point_eo.tables import BANDS_KEY, TARGET_KEY, default_feature_names
+from point_eo.tables import (
+    BANDS_KEY,
+    DESCRIPTIONS_KEY,
+    TARGET_KEY,
+    default_feature_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +50,8 @@ class SampledPoints:
     duplicates: int = 0  # of those, points removed because of a shared pixel
     conflicts: int = 0  # pixels where the points had different targets
     outside_mask: int = 0  # of the dropped, points with data but outside the mask
+    # Band descriptions of the raster, whatever the band columns are named
+    descriptions: list[str | None] | None = None
 
     @property
     def table(self) -> pd.DataFrame:
@@ -53,18 +60,19 @@ class SampledPoints:
 
     def save(self, path: str | Path) -> Path:
         """Writes a GeoPackage of the points, with the metadata that tells
-        `analysis` which column is the target and which are the bands"""
+        `analysis` which column is the target and which are the bands, and keeps
+        the band descriptions of the raster for `predict`"""
         path = Path(path)
         if path.suffix.lower() != ".gpkg":
             raise ValueError(f"{path} is not the name of a GeoPackage (.gpkg)")
+        metadata = {TARGET_KEY: self.target, BANDS_KEY: json.dumps(self.bands)}
+        if self.descriptions is not None:
+            metadata[DESCRIPTIONS_KEY] = json.dumps(self.descriptions)
         self.points.to_file(
             path,
             driver="GPKG",
             engine="pyogrio",
-            layer_metadata={
-                TARGET_KEY: self.target,
-                BANDS_KEY: json.dumps(self.bands),
-            },
+            layer_metadata=metadata,
         )
         return path
 
@@ -395,6 +403,7 @@ def sample_raster(
             *reversed(src.block_shapes[0]),
         )
         warn_if_unmasked(src, nodata)
+        descriptions = [d or None for d in src.descriptions]
         if band_names is None:
             bands = default_band_names(src)
         elif len(band_names) != src.count:
@@ -465,4 +474,5 @@ def sample_raster(
         duplicates=duplicates_removed,
         conflicts=conflicts,
         outside_mask=outside_mask,
+        descriptions=descriptions,
     )

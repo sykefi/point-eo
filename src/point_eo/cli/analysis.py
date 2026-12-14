@@ -240,6 +240,7 @@ def run(args, run_dir: Path, timestamp: str):
         model,
         feature_names=table.feature_names,
         feature_bands=table.feature_bands,
+        raster_descriptions=table.raster_descriptions,
         class_table=class_table,
         versions=metrics["versions"],
         metadata={

@@ -144,7 +144,8 @@ def test_feature_bands_are_checked(training_table, feature_bands):
 
 def test_old_bundle_without_feature_bands(training_table):
     bundle = two_band_model(training_table, ["band0"])
-    del bundle.__dict__["feature_bands"]  # as unpickled from format 1
+    # as unpickled from format 1
+    del bundle.__dict__["feature_bands"], bundle.__dict__["raster_descriptions"]
 
     assert bundle.feature_bands is None
     assert bundle.check_bands(1) == [1]
@@ -218,3 +219,239 @@ def test_train_on_selected_bands_and_predict(tmp_path, raster_data, sample_pixel
         np.testing.assert_array_equal(
             src.read(1), expected_classes(bundle, raster_data[[3, 1]])
         )
+
+
+# A model that knows the band descriptions of its training raster
+
+S2 = ["B02", "B03", "B04", "B08", "B11"]
+TRAINED = ["B04", "B08"]  # bands 3 and 4 of S2
+
+
+def trained_model(training_table, descriptions=S2, names=TRAINED):
+    return two_band_model(
+        training_table,
+        ["band0", "band1"],
+        feature_names=names,
+        feature_bands=[3, 4],
+        raster_descriptions=descriptions,
+    )
+
+
+@pytest.mark.parametrize(
+    ("trained", "raster", "bands", "warning"),
+    [
+        pytest.param(S2, S2, [3, 4], None, id="training raster"),
+        pytest.param(S2, S2[::-1], [3, 2], None, id="reordered"),
+        pytest.param(S2, ["B04", "B08"], [1, 2], None, id="only the model's bands"),
+        pytest.param(S2, ["x", *S2], [4, 5], None, id="band in front"),
+        pytest.param(S2, [None] * 5, [3, 4], "does not name", id="no descriptions"),
+        pytest.param([None] * 5, [None] * 5, [3, 4], None, id="never named"),
+        pytest.param(
+            [None] * 5, S2, [3, 4], "did not name", id="training was not named"
+        ),
+        pytest.param(
+            [f"{b}_2018" for b in S2],
+            [f"{b}_2019" for b in S2],
+            [3, 4],
+            "names differ",
+            id="other year",
+        ),
+        pytest.param(
+            S2,
+            ["B02", "B03", "B04", "B8A", "B11"],
+            [3, 4],
+            "names differ",
+            id="one band renamed",
+        ),
+        pytest.param(
+            ["B04", "B08", "B04", "B08"],
+            ["B04", "B08", "B04", "B08"],
+            [3, 4],
+            None,
+            id="repeated names",
+        ),
+    ],
+)
+def test_bands_follow_the_training_raster(
+    training_table, caplog, trained, raster, bands, warning
+):
+    bundle = trained_model(training_table, trained)
+
+    with caplog.at_level(logging.WARNING):
+        assert bundle.check_bands(len(raster), raster) == bands
+
+    if warning:
+        assert warning in caplog.text
+    else:
+        assert not caplog.text
+
+
+@pytest.mark.parametrize(
+    ("trained", "raster"),
+    [
+        pytest.param(S2, ["B08", "B02", "B03", "x", "B11"], id="one gone, one moved"),
+        pytest.param(S2, ["B02", "B03", "B08", "B8A"], id="one gone, others shifted"),
+        pytest.param(
+            ["B04", "B08", "B04", "B08"],
+            ["x", "B04", "B08", "B04", "B08"],
+            id="repeated names, shifted",
+        ),
+    ],
+)
+def test_bands_that_cannot_all_be_placed_raise(training_table, trained, raster):
+    bundle = trained_model(training_table, trained)
+
+    with pytest.raises(ValueError, match=r"(?s)training band .*--bands"):
+        bundle.check_bands(len(raster), raster)
+    # chosen by hand
+    assert bundle.check_bands(len(raster), raster, bands=[2, 1]) == [2, 1]
+
+
+def test_names_given_by_band_names_do_not_matter(training_table, caplog):
+    for names in (["red", "nir"], ["B08", "B04"]):  # also swapped real names
+        bundle = trained_model(training_table, names=names)
+
+        assert bundle.check_bands(5, S2) == [3, 4]
+        assert bundle.check_bands(5, S2[::-1]) == [3, 2]
+
+
+@pytest.mark.parametrize(
+    ("bands", "message"),
+    [
+        ([1], "one band for each of the 2 features"),
+        ([1, 9], "has bands 1 to 5"),
+        ([2, 2], "twice"),
+    ],
+)
+def test_bands_given_by_hand_are_checked(training_table, bands, message):
+    with pytest.raises(ValueError, match=message):
+        trained_model(training_table).check_bands(5, S2, bands=bands)
+
+
+def test_bands_given_by_hand_for_a_bare_model(model, tmp_path, raster_data):
+    order = [3, 2, 1, 0]
+    raster = write_raster(tmp_path / "r.tif", raster_data[order])
+
+    by_hand = predict_raster(
+        model, raster, tmp_path / "a", outputs=["class"], bands=[4, 3, 2, 1]
+    )
+    original = write_raster(tmp_path / "o.tif", raster_data)
+    expected = predict_raster(model, original, tmp_path / "b", outputs=["class"])
+
+    np.testing.assert_array_equal(read_classes(by_hand), read_classes(expected))
+
+
+def test_descriptions_need_feature_bands(training_table):
+    with pytest.raises(ValueError, match="raster_descriptions"):
+        two_band_model(
+            training_table,
+            ["band0", "band1"],
+            feature_names=TRAINED,
+            raster_descriptions=S2,
+        )
+
+
+def test_other_bands_do_not_resume_tiles(training_table, tmp_path, raster_path):
+    bundle = two_band_model(
+        training_table, ["band0", "band1"], feature_names=["band0", "band1"]
+    )
+    kwargs = dict(outputs=["class"], keep_tiles=True, bands=[1, 2])
+    predict_raster(bundle, raster_path, tmp_path / "out", **kwargs)
+
+    with pytest.raises(FileExistsError, match="different bands"):
+        predict_raster(
+            bundle, raster_path, tmp_path / "out", **kwargs | {"bands": [2, 1]}
+        )
+
+
+def test_commands_with_band_names_on_a_rearranged_raster(
+    tmp_path, raster_data, sample_pixels
+):
+    """Trained with --band_names, predicted on the training raster, on one with the
+    bands in another order, and with --bands on one without names"""
+    raster = described(tmp_path, raster_data, NAMES)
+    points = pixel_points(
+        tmp_path / "p.gpkg", sample_pixels, [p[1] // 22 for p in sample_pixels]
+    )
+    band_names = tmp_path / "names.txt"
+    band_names.write_text("blue\ngreen\nred\nnir\n")
+    run_cli(
+        "sample_raster",
+        "--points",
+        points,
+        "--input_raster",
+        raster,
+        "--target",
+        "target",
+        "--band_names",
+        band_names,
+        "--out_folder",
+        tmp_path / "samples",
+    )
+    (table,) = (tmp_path / "samples").glob("*.gpkg")
+    run_cli(
+        "analysis",
+        "--input",
+        table,
+        "--out_prefix",
+        "rf",
+        "--out_folder",
+        tmp_path / "models",
+        "--n_estimators",
+        5,
+        "--features",
+        "nir,green",
+        *BLOCK_ARGS,
+    )
+    (run,) = (tmp_path / "models").iterdir()
+    bundle, _ = load_model(run / "model.pkl")
+    assert bundle.feature_bands == [4, 2]
+    assert bundle.raster_descriptions == NAMES
+
+    def predict(name, path, *extra):
+        out = tmp_path / name
+        run_cli(
+            "predict",
+            "--model",
+            run / "model.pkl",
+            "--input_raster",
+            path,
+            "--out_folder",
+            out,
+            "--verbose",
+            0,
+            *extra,
+        )
+        with rio.open(next(out.glob("*_S.tif"))) as src:
+            return src.read(1)
+
+    expected = expected_classes(bundle, raster_data[[3, 1]])
+    np.testing.assert_array_equal(predict("same", raster), expected)
+
+    order = [3, 2, 1, 0]
+    reordered = described(
+        tmp_path, raster_data[order], [NAMES[i] for i in order], "reordered.tif"
+    )
+    np.testing.assert_array_equal(predict("reordered", reordered), expected)
+
+    unnamed = write_raster(tmp_path / "unnamed.tif", raster_data[order])
+    np.testing.assert_array_equal(
+        predict("by_hand", unnamed, "--bands", "1,3"), expected
+    )
+
+
+@pytest.mark.parametrize("value", ["0,1", "a,b", ""])
+def test_bad_band_list(value, capsys):
+    with pytest.raises(SystemExit):
+        run_cli(
+            "predict",
+            "--model",
+            "m.pkl",
+            "--input_raster",
+            "r.tif",
+            "--out_folder",
+            "out",
+            "--bands",
+            value,
+        )
+    assert "band numbers from 1" in capsys.readouterr().err
