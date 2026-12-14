@@ -1,6 +1,15 @@
 ## 0.2.0 (unreleased)
 
-`predict` has been rewritten. **Its command line and outputs differ from 0.1.x**, and so do the outputs of `postprocess_prediction`. **Retrain your models**: scikit-learn is upgraded, and a `.pkl` file is only reliable with the version that saved it. The training commands have new defaults, `analysis` a new output layout and `sample_raster` writes a GeoPackage instead of a CSV and a GeoJSON, and **TPOT and the logistic regression coefficients are removed**.
+0.2.0 brings a lot of breaking changes to `point-eo`. If you have used the library before, you should re-run your pipelines with the new version.
+
+Largest changes:
+
+- `point-eo sample_raster` is much faster now for large rasters and writes a GeoPackage instead of CSV and GeoJSON.
+- `point-eo predict` has been completely rewritten. This replaces the tile folder and extra .vrt processing into a single command. This is more robust and much faster for large rasters.
+- `point-eo analysis` uses spatial CV by default, and saves a model bundle with necessary metadata. This is good for reproducibility and going back to old experiments.
+- Most features were written with LLM-assistance, so a lot of bugs got fixed, there are better tests, and performance has increased a lot.
+
+All changes:
 
 Training:
 
