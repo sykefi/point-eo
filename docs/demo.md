@@ -12,7 +12,7 @@ The commands in this demo are written for the Anaconda Prompt (CMD) on Windows, 
 
 In this demo, we use the data in the [data](../data/) directory (the raster is downloaded first, see below). It consists of georeferenced points `points_clc.geojson` that have a single value `corine`: the value of the [Finnish CORINE Land Cover 2018 20 m raster](https://ckan.ymparisto.fi/en/dataset/corine-maanpeite-2018) (Syke, CC BY 4.0) at the point. These are the raster's own codes (1-49, with Finnish subclasses), not the 3-digit CLC codes: for example `23` is broad-leaved forest on mineral soil, `32` moors and heathland, `43` peatbogs and `48` lakes. The value could be any class from any source, for example field measurements etc.
 
-The raster `s2_2018_lataseno.tif` is a geotiff with 9 bands (B02–B08, B11, B12) from the Sentinel-2 summer 2018 mosaic by [Syke](https://paituli.csc.fi) (CC BY 4.0, contains modified Copernicus Sentinel data). It has the same coordinate system as the points, `EPSG:3067`, and declares 0 as nodata (no pixel of the demo area has it). The raster (44 MB) is not stored in the repository: it is downloaded from the service, only the window of the demo area, by [`data/make_demo_raster.py`](../data/make_demo_raster.py).
+The raster `s2_2018_lataseno.tif` is a geotiff with 9 bands (B02–B08, B11, B12) from the Sentinel-2 summer 2018 mosaic by [Syke](https://paituli.csc.fi) (CC BY 4.0, contains modified Copernicus Sentinel data). It has the same coordinate system as the points, `EPSG:3067`, and declares 0 as nodata. The raster (44 MB) is not stored in the repository: it is downloaded from the service, only the window of the demo area, by [`data/make_demo_raster.py`](../data/make_demo_raster.py).
 
 ### Getting the demo raster
 

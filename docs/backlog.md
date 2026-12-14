@@ -4,7 +4,32 @@ Ideas and open items left over from the 0.2.0 rewrite. The analysis and plans th
 
 ## Release
 
-- Add the last features, then date the changelog, merge `dev` into `sykefi/point-eo` `main` by pull request, tag `v0.2.0` there and give the README an install command pinned to the tag.
+Checklist for 0.2.0 (the rules behind it are in `CLAUDE.md`):
+
+1. On `dev`: update this section and the status in `CLAUDE.md`. The changelog is dated 2026-12-14; change the date if the release is on a later day. Ideally try the commands of `docs/demo.md` on Windows (not done in the release check of 2026-12-14).
+2. `pixi run lint`, `format-check`, `typecheck` and `test`; commit, `git push origin dev` and wait for CI.
+3. `git remote add upstream git@github.com:sykefi/point-eo.git` (once), `git fetch upstream`; `git log --oneline dev..upstream/main` must print nothing.
+4. Open the pull request and merge it with a merge commit:
+   ```bash
+   gh pr create --repo sykefi/point-eo --base main --head mikkoim:dev --title "Release 0.2.0" --body "See changelog.md"
+   gh pr checks <number> --repo sykefi/point-eo --watch
+   gh pr merge <number> --repo sykefi/point-eo --merge
+   ```
+5. Tag and release right away, with the 0.2.0 and unreleased 0.1.1 sections of the changelog as notes:
+   ```bash
+   awk '/^## 0.1.0/{exit} {print}' changelog.md > /tmp/notes.md
+   gh release create v0.2.0 --repo sykefi/point-eo --target main --title v0.2.0 --notes-file /tmp/notes.md
+   ```
+6. In a new virtual environment, `pip install git+https://github.com/sykefi/point-eo@v0.2.0`; `point-eo --version` must print `point-eo 0.2.0`.
+7. Bring the fork level, so that its `dev` and `main` and `sykefi` `main` are the same commit:
+   ```bash
+   git fetch upstream --tags
+   git switch main && git merge --ff-only upstream/main && git push origin main
+   git switch dev && git merge --ff-only main && git push origin dev
+   ```
+
+Other:
+
 - Test the commands of `docs/demo.md` in CI (a shell script that the guide mirrors).
 - Open: aim for 1.0.0 once the model bundle and public API have settled.
 - Open: rewrite git history to drop the large raster files (about 86 MB packed). Only with the agreement of everyone with a clone or fork, including `sykefi/point-eo`.

@@ -76,13 +76,17 @@ Permutation importance in `analysis` and `feature_selection` is always seeded wi
 
 ## Status and decisions
 
-The 0.2.0 rewrite is finished; the analysis and plans behind it were removed (git history, `docs/plans/claude/`, up to `d7cae86`, has the bug list `B1`–`B35` and the reasoning). `docs/backlog.md` lists what is left: merging `dev` into `main` and tagging 0.2.0, testing the guide's commands in CI, and some optional features.
+The 0.2.0 rewrite is finished; the analysis and plans behind it were removed (git history, `docs/plans/claude/`, up to `d7cae86`, has the bug list `B1`–`B35` and the reasoning). `docs/backlog.md` has the 0.2.0 release checklist and what else is left: testing the guide's commands in CI and some optional features.
+
+A release check on 2026-12-14 (`0666455`) passed: lint, types, all tests, the built wheel, the commands of the README quickstart and `demo_command_unix.md`, and the notebook's code cells. The changelog is dated 2026-12-14. Not done yet: the merge into `sykefi` and the tag.
 
 `docs/plans/geopackage-and-spatial-cv.md` (GeoPackage output, explicit `--target`/`--features`, band selection in `predict`, spatial blocks by default) was implemented on 2026-12-14, with all its proposals accepted. `docs/plans/notes.md` holds the user's own ideas.
 
 Decided: 0.x releases may break compatibility (1.0.0 timing is open); old `.pkl` models need not keep loading; from 0.2.0 all class labels are treated as strings, with numbered codes in the class raster; output formats may change with a warning that they differ from 0.1.0. The demo keeps its area and CORINE points; all other demo and test data can be replaced. The demo's `corine` values are values of the Finnish 20 m Corine 2018 raster; `data/demo_classes.csv` names them. The demo raster is the Syke 2018 mosaic window in `EPSG:3067`, nodata 0 declared, no masking (the service has data outside Finland). It is not tracked: `pixi run demo-data` (`data/make_demo_raster.py`, needs a network, leaves an existing file alone) downloads it, `pixi run test` depends on that task, and `tests/test_all.py` skips without the raster. `docs/make_figures.py` draws the figures of `demo.md` from a demo run. The notebook writes `docs/predict_output/` (ignored). The README keeps the `sykefi/point-eo` URL. `../fingeo-dev` has fetchers for Finnish data; do not add it as a dependency.
 
-Releases are tagged `vX.Y.Z` on `sykefi/point-eo`, the upstream of the `origin` fork. Its only tag is `v0.1.0`; 0.1.1 was never merged there or tagged, and the next release is 0.2.0. As of 2026-12-13, 0.2.0 waits for a few more features before it is tagged.
+Releases are tagged `vX.Y.Z` on `sykefi/point-eo`, the upstream of the `origin` fork. Its only tag is `v0.1.0`; 0.1.1 was never merged there or tagged, and the next release is 0.2.0. All features of 0.2.0 are in (2026-12-14).
+
+A release is one pull request from the fork's `dev` to `sykefi` `main`, merged with a merge commit (squash or rebase would make `dev` diverge and change the commit listed in `.git-blame-ignore-revs`), tagged with a GitHub release right after, and then fast-forwarded back into the fork's `main` and `dev`. Do not commit directly to `sykefi` `main`, small README fixes included. The README install line stays unpinned: it installs `sykefi` `main`. The commands are in `docs/backlog.md`.
 
 ## Documentation and releases
 

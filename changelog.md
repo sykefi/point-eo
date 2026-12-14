@@ -1,4 +1,4 @@
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-14)
 
 0.2.0 brings a lot of breaking changes to `point-eo`. If you have used the library before, you should re-run your pipelines with the new version.
 
@@ -105,7 +105,7 @@ Other changes:
 Project and demo:
 
 - `pip install` works without conda: the README installs with pip first, and pixi or conda only to get the optional GDAL Python bindings.
-- The demo raster `data/s2_2018_lataseno.tif` is no longer in the repository (it is in `.gitignore`). `pixi run demo-data` (or `python data/make_demo_raster.py`) downloads the window of the demo area from the Paituli STAC service (44 MB, once). `pixi run test` does this first, and the tests that need the raster are skipped without it. The raster has data in the whole area: before, the lower left corner (5 % of the pixels, outside Finland) was zeroed and nodata; nothing else changed, and no demo point is in the corner.
+- The demo raster `data/s2_2018_lataseno.tif` is no longer in the repository (it is in `.gitignore`). `pixi run demo-data` (or `python data/make_demo_raster.py`) downloads the window of the demo area from the Paituli STAC service (44 MB, once). `pixi run test` does this first, and the tests that need the raster are skipped without it. The lower left corner of the raster (5 % of the pixels, outside Finland) is no longer zeroed and nodata; nothing else changed, and no demo point is in the corner.
 - The `corine` values of the demo points are the values of the Finnish 20 m Corine 2018 raster, not the 3-digit CLC codes (for example 23 is broad-leaved forest on mineral soil, 32 moors and heathland, 43 peatbogs, 48 water bodies). `data/demo_classes.csv` is a class table with their English names and colours, used in `demo.md`. The guide's earlier statement that 32 is sparsely vegetated was wrong.
 - The figures of `demo.md` are drawn again from the new outputs by `docs/make_figures.py` (matplotlib, not QGIS). `05_32_sparsely_vegetated.png` is now `05_32_moors_and_heathland.png`.
 

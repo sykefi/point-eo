@@ -16,10 +16,12 @@ See the [demo notebook](docs/demo_notebook.ipynb) for a demo of the Python API.
 
 ```bash
 # Sample point values from a large raster
+# Use an optional domain mask to select a specific area
 point-eo sample_raster \
     --points my_points.geojson \
     --input_raster my_raster.tif \
     --target target_column \
+    --mask my_mask.tif \
     --out_folder my_folder
 
 # Fit a model and print performance metrics
@@ -30,7 +32,7 @@ point-eo analysis \
 
 # Outputs the model to a time-stamped RUN_FOLDER under `my_folder`
 
-# Predict for the full raster, with an optional domain mask
+# Predict for the full raster, with the optional domain mask
 point-eo predict --model my_folder/RUN_FOLDER/model.pkl \
     --input_raster my_raster.tif \
     --mask my_mask.tif \
