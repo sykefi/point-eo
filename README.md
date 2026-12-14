@@ -1,16 +1,41 @@
 # point-eo
 
-Python library and module for training machine learning models on point-based data and large rasters.
+Python library and module for land cover classification with point-based data and large rasters.
 
 Features:
 
 - Sampling features from a raster using point geometries
-- Model training with sklearn
+- Random Forest model training with sklearn
 - Model performance metrics
 - Prediction on large rasters
 
-See the [demo](docs/demo.md) for more details on features and a guide on running point-eo on the command line. The demo raster is downloaded with `pixi run demo-data` (see [Getting the demo raster](docs/demo.md#getting-the-demo-raster)).
+See the [demo](docs/demo.md) for more details on features and a guide on running point-eo on the command line.
 See the [demo notebook](docs/demo_notebook.ipynb) for a demo of the Python API.
+
+## Quickstart
+
+```bash
+# Sample point values from a large raster
+point-eo sample_raster \
+    --points my_points.geojson \
+    --input_raster my_raster.tif \
+    --target target_column \
+    --out_folder my_folder
+
+# Fit a model and print performance metrics
+point-eo analysis \
+    --input my_folder/my_raster__my_points__target_column.gpkg \
+    --out_prefix my_model \
+    --out_folder my_folder
+
+# Outputs the model to a time-stamped RUN_FOLDER under `my_folder`
+
+# Predict for the full raster, with an optional domain mask
+point-eo predict --model my_folder/RUN_FOLDER/model.pkl \
+    --input_raster my_raster.tif \
+    --mask my_mask.tif \
+    --out_folder my_folder
+```
 
 ## Overview
 
