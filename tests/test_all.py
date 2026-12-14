@@ -15,6 +15,7 @@ from point_eo.cli import (
     set_band_description,
 )
 from point_eo.cli import build_parser as get_parser
+from point_eo.sampling import sample_raster as sample
 
 ROOT = Path(__file__).parent.parent
 DEMO_RASTER = str(ROOT / "data/s2_2018_lataseno.tif")
@@ -29,7 +30,6 @@ pytestmark = [
         ),
     ),
 ]
-TABLE = str(ROOT / "tests/data/analysis/s2_2018_lataseno__points_clc__corine.csv")
 
 
 @pytest.fixture(autouse=True)
@@ -39,9 +39,17 @@ def run_in_tmp_path(tmp_path, monkeypatch):
 
 
 @pytest.fixture(scope="module")
-def rf_model(tmp_path_factory):
+def table_path(tmp_path_factory):
+    """The GeoPackage that sample_raster writes for the demo points"""
+    path = tmp_path_factory.mktemp("samples") / "demo.gpkg"
+    sampled = sample(ROOT / "data/points_clc.geojson", DEMO_RASTER, target="corine")
+    return str(sampled.save(path))
+
+
+@pytest.fixture(scope="module")
+def rf_model(tmp_path_factory, table_path):
     """Random forest trained on the demo table, as `analysis` would"""
-    table, _ = tables.drop_small_classes(tables.read_table(TABLE), 6)
+    table, _ = tables.drop_small_classes(tables.read_table(table_path), 6)
     model = training.build_random_forest(random_state=0)
     model.fit(table.features.to_numpy(), table.target.to_numpy())
     path = tmp_path_factory.mktemp("demo_model") / "demo_rf_model.pkl"
@@ -84,19 +92,15 @@ def test_sample_raster():
     sample_raster.main(args)
 
 
-def test_analysis():
+def test_analysis(table_path):
     test_args = [
         "analysis",
         "--input",
-        TABLE,
+        table_path,
         "--out_prefix",
         "demo_rf",
         "--out_folder",
         "test_project/analysis",
-        "--separator",
-        ",",
-        "--decimal",
-        ".",
         "--remove_classes_smaller_than",
         "6",
     ]
@@ -105,20 +109,16 @@ def test_analysis():
     analysis.main(args)
 
 
-def test_analysis_save_permutation_importance():
+def test_analysis_save_permutation_importance(table_path):
     test_args = [
         "analysis",
         "--input",
-        TABLE,
+        table_path,
         "--out_prefix",
         "demo_rf",
         "--save_permutation_importance",
         "--out_folder",
         "test_project/analysis",
-        "--separator",
-        ",",
-        "--decimal",
-        ".",
         "--remove_classes_smaller_than",
         "6",
     ]
@@ -127,19 +127,15 @@ def test_analysis_save_permutation_importance():
     analysis.main(args)
 
 
-def test_feature_selection():
+def test_feature_selection(table_path):
     test_args = [
         "feature_selection",
         "--input",
-        TABLE,
+        table_path,
         "--out_prefix",
         "demo_rf",
         "--out_folder",
         "test_project/feature_selection",
-        "--separator",
-        ",",
-        "--decimal",
-        ".",
         "--remove_classes_smaller_than",
         "6",
         "--sequential_feature_selector",

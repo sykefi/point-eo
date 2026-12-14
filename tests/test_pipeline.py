@@ -1,6 +1,6 @@
 """The commands connected by their files, with default arguments"""
 
-from conftest import CLASSES, class_index, pixel_points, run_cli
+from conftest import BLOCK_ARGS, CLASSES, class_index, pixel_points, run_cli
 
 
 def test_sample_train_predict(tmp_path, raster_path, sample_pixels):
@@ -18,7 +18,7 @@ def test_sample_train_predict(tmp_path, raster_path, sample_pixels):
         "--out_folder",
         tmp_path / "samples",
     )
-    (table,) = (tmp_path / "samples").glob("*.csv")
+    (table,) = (tmp_path / "samples").glob("*.gpkg")
     run_cli(
         "analysis",
         "--input",
@@ -29,6 +29,7 @@ def test_sample_train_predict(tmp_path, raster_path, sample_pixels):
         tmp_path / "models",
         "--n_estimators",
         5,
+        *BLOCK_ARGS,
     )
     (run,) = (tmp_path / "models").iterdir()
     run_cli(

@@ -1,7 +1,7 @@
 """Draws the figures of `demo.md` from the demo data and the outputs of the demo run.
 
 Run the commands of `demo.md` first (with `--class_table data/demo_classes.csv`
-in `analysis`), then
+and `--block_size 5000` in `analysis`), then
 
     pixi run python docs/make_figures.py --analysis test_project/analysis/<run> ^
         --predictions test_project/predictions

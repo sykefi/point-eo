@@ -1,5 +1,6 @@
 """Sampling the bands of a raster at points into a training table"""
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from point_eo.nodata import (
     valid_pixels,
     warn_if_unmasked,
 )
+from point_eo.tables import BANDS_KEY, TARGET_KEY, default_feature_names
 
 logger = logging.getLogger(__name__)
 
@@ -28,26 +30,131 @@ DUPLICATES = ("error", "first", "drop_conflicts", "keep")
 # Seconds between the progress messages of `read_pixels`
 PROGRESS_SECONDS = 10
 
+# Columns of a GeoPackage table (SQLite), two of which are fid and the geometry
+GPKG_MAX_COLUMNS = 2000
+
 
 @dataclass
 class SampledPoints:
-    points: gpd.GeoDataFrame  # the rows kept, with the target and the bands
+    # The rows kept, in the CRS of the raster, with the attributes of the points,
+    # the target and the bands
+    points: gpd.GeoDataFrame
     target: str  # name of the target column, after renaming
     bands: list[str]  # names of the band columns, in raster band order
     dropped: int  # number of points that were removed, for any reason
     duplicates: int = 0  # of those, points removed because of a shared pixel
     conflicts: int = 0  # pixels where the points had different targets
-    coords: pd.DataFrame | None = None  # x and y in the raster CRS, if asked for
     outside_mask: int = 0  # of the dropped, points with data but outside the mask
 
     @property
     def table(self) -> pd.DataFrame:
-        """The training table: the target first, then the bands, then x and y if
-        the coordinates were asked for"""
-        table = pd.DataFrame(self.points[[self.target, *self.bands]])
-        if self.coords is not None:
-            table = pd.concat([table, self.coords], axis=1)
-        return table
+        """The target and the bands, without the other attributes and geometry"""
+        return pd.DataFrame(self.points[[self.target, *self.bands]])
+
+    def save(self, path: str | Path) -> Path:
+        """Writes a GeoPackage of the points, with the metadata that tells
+        `analysis` which column is the target and which are the bands"""
+        path = Path(path)
+        if path.suffix.lower() != ".gpkg":
+            raise ValueError(f"{path} is not the name of a GeoPackage (.gpkg)")
+        self.points.to_file(
+            path,
+            driver="GPKG",
+            engine="pyogrio",
+            layer_metadata={
+                TARGET_KEY: self.target,
+                BANDS_KEY: json.dumps(self.bands),
+            },
+        )
+        return path
+
+    def save_csv(self, path: str | Path) -> Path:
+        """Writes the columns of the GeoPackage and the coordinates x and y (in the
+        CRS of the raster) to a CSV"""
+        points = self.points
+        table = pd.DataFrame(points.drop(columns=points.geometry.name))
+        if {"x", "y"} & set(table.columns):
+            raise ValueError("The points already have a column named x or y")
+        table["x"], table["y"] = points.geometry.x, points.geometry.y
+        table.to_csv(path, index=False)
+        return Path(path)
+
+
+def default_band_names(src) -> list[str]:
+    """The band descriptions of an open raster, or band0, band1, ... if a band has
+    none or two have the same (GeoPackage columns ignore case)"""
+    names = list(src.descriptions)
+    if all(n and n.strip() for n in names):
+        if len({n.lower() for n in names}) == len(names):
+            return names
+        logger.warning(
+            "Band descriptions are not unique, naming the bands band0, band1, ..."
+        )
+    return default_feature_names(src.count)
+
+
+def name_columns(
+    gdf: gpd.GeoDataFrame,
+    bands: list[str],
+    target: str,
+    rename_target: str | None = None,
+    *,
+    reserved: tuple[str, ...] = (),
+) -> tuple[gpd.GeoDataFrame, str]:
+    """The points with the target renamed, and the name of the target.
+
+    Raises if the columns of the points and the bands cannot be in one GeoPackage
+    table, or use a name in `reserved`. A column named fid is renamed to
+    fid_original, as a GeoPackage has a column fid of its own.
+    """
+    # A band may have the same name as the target
+    if target in bands and not rename_target:
+        raise ValueError(
+            "One of the band names is the same as the target. Set rename_target"
+        )
+    geometry = str(gdf.geometry.name)
+    columns = [c for c in gdf.columns if c != geometry]
+    renamed = {target: rename_target} if rename_target else {}
+    new = [renamed.get(c, c) for c in columns]
+    for i, name in enumerate(new):
+        if name.lower() == "fid":
+            new[i] = f"{name}_original"
+            logger.warning(
+                "A GeoPackage has a column fid of its own: renaming the column "
+                "%s of the points to %s",
+                name,
+                new[i],
+            )
+    target = new[columns.index(target)]
+
+    names = [*new, *bands]
+    lower = [n.lower() for n in names]
+    clash = sorted({n for n in names if lower.count(n.lower()) > 1})
+    if clash:
+        raise ValueError(
+            f"Columns with the same name (ignoring case): {', '.join(clash)}. Rename "
+            f"the target with rename_target or the bands with band_names, or leave "
+            f"out the other columns of the points with minimal"
+        )
+    bad = [n for n in names if n.lower() in ("fid", "geom", geometry.lower())]
+    if bad:
+        raise ValueError(
+            f"A column of a GeoPackage cannot be named {', '.join(bad)}. Rename it"
+        )
+    taken = [n for n in names if n in reserved]
+    if taken:
+        raise ValueError(
+            f"The columns {', '.join(reserved)} are added to the CSV, but the points "
+            f"or bands already have {', '.join(taken)}. Rename them, or leave out the "
+            f"other columns of the points with minimal"
+        )
+    if len(names) > GPKG_MAX_COLUMNS - 2:
+        raise ValueError(
+            f"{len(names)} columns are too many for a GeoPackage, which holds "
+            f"{GPKG_MAX_COLUMNS - 2} beside its own two"
+        )
+    renaming = dict(zip(columns, new, strict=True))
+    return gpd.GeoDataFrame(gdf.rename(columns=renaming), geometry=geometry), target
 
 
 def read_band_names(path: str | Path) -> list[str]:
@@ -240,14 +347,19 @@ def sample_raster(
     nodata: float | None = None,
     dropna: str = "any",
     duplicates: str = "error",
-    coords: bool = False,
     mask: str | Path | None = None,
+    minimal: bool = False,
+    reserved_names: tuple[str, ...] = (),
 ) -> SampledPoints:
     """Samples a raster at points and keeps one point per pixel that has data.
 
-    Points are reprojected to the CRS of the raster. The bands are named band0,
-    band1, ... unless band_names is given. If a band has the same name as the
-    target, rename_target is required. These points are dropped, in this order:
+    Points are reprojected to the CRS of the raster. The bands are named by
+    band_names, or else by the band descriptions of the raster, or band0,
+    band1, ... if these are missing or not unique. If a band has the same name as
+    the target, rename_target is required. The result keeps the attributes of the
+    points, or with minimal only the target. Column names must be usable in a
+    GeoPackage (see `name_columns`) and not be any of reserved_names. These
+    points are dropped, in this order:
 
     - outside the raster, or on nodata: where any band is nodata, or with
       dropna="all" where all bands are (then the nodata values of the other
@@ -261,10 +373,6 @@ def sample_raster(
       of points in a pixel differ, `duplicates` decides: "error" (default) raises
       an exception, "first" keeps the first point, "drop_conflicts" drops all of
       them and "keep" keeps every point, also those with the same target
-
-    With coords the table also gets the columns x and y, the coordinates of the
-    points in the CRS of the raster. They are not features: they let `analysis`
-    split the data by location.
     """
     check_policy(dropna)
     if duplicates not in DUPLICATES:
@@ -274,6 +382,8 @@ def sample_raster(
         raise ValueError(
             f"No column '{target}' in the points. Columns: {', '.join(gdf.columns)}"
         )
+    if minimal:
+        gdf = gdf[[target, gdf.geometry.name]]
     logger.info("Read %d points", len(gdf))
     logger.info("Sampling raster %s", raster)
     with rio.open(raster) as src:
@@ -285,6 +395,19 @@ def sample_raster(
             *reversed(src.block_shapes[0]),
         )
         warn_if_unmasked(src, nodata)
+        if band_names is None:
+            bands = default_band_names(src)
+        elif len(band_names) != src.count:
+            raise ValueError(
+                f"Mismatch in band names ({len(band_names)}) "
+                f"and number of bands ({src.count})"
+            )
+        else:
+            bands = list(band_names)
+        # before reading the pixels, which can take long
+        gdf, target = name_columns(
+            gdf, bands, target, rename_target, reserved=reserved_names
+        )
         values, has_data = sample_points(gdf, src, nodata, dropna)
         rows, cols = pixel_index(gdf, src)
         outside_mask = 0
@@ -294,33 +417,15 @@ def sample_raster(
                 inside = sample_mask(mask_src, rows, cols)
             outside_mask = int((has_data & ~inside).sum())
             has_data &= inside
-        xy = gdf.geometry.to_crs(src.crs) if coords else None
+        # a copy: the points of the caller are not changed
+        gdf = gdf.to_crs(src.crs)
 
-    bands = [f"band{i}" for i in range(values.shape[1])]
-    if band_names is not None:
-        if len(band_names) != len(bands):
-            raise ValueError(
-                f"Mismatch in band names ({len(band_names)}) "
-                f"and number of bands ({len(bands)})"
-            )
-        bands = list(band_names)
+    gdf = gpd.GeoDataFrame(
+        pd.concat([gdf, pd.DataFrame(values, columns=bands, index=gdf.index)], axis=1),
+        geometry=gdf.geometry.name,
+        crs=gdf.crs,
+    )
 
-    # A band may have the same name as the target
-    if target in bands and not rename_target:
-        raise ValueError(
-            "One of the band names is the same as the target. Set rename_target"
-        )
-    if rename_target:
-        gdf = gdf.rename({target: rename_target}, axis=1)
-        target = rename_target
-
-    if coords and {"x", "y"} & set([*bands, target]):
-        raise ValueError(
-            "coords adds the columns x and y, but a band or the target is named x or y"
-        )
-    gdf[bands] = values
-
-    # The same rows go to both outputs
     keep = has_data & gdf[[target, *bands]].notna().all(axis=1).to_numpy()
     if not keep.any():
         raise ValueError(
@@ -360,9 +465,4 @@ def sample_raster(
         duplicates=duplicates_removed,
         conflicts=conflicts,
         outside_mask=outside_mask,
-        coords=(
-            pd.DataFrame({"x": xy.x, "y": xy.y}).loc[keep].reset_index(drop=True)
-            if xy is not None
-            else None
-        ),
     )

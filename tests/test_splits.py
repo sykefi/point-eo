@@ -3,9 +3,8 @@
 import json
 
 import numpy as np
-import pandas as pd
 import pytest
-from conftest import BANDS, TRANSFORM, pixel_points, run_cli
+from conftest import BANDS, run_cli
 
 from point_eo import tables, training
 from point_eo.model import load_model
@@ -32,6 +31,11 @@ def csv_of(table, tmp_path):
     return path
 
 
+def read_csv_table(path, **kwargs):
+    kwargs = {"target": "target", "features": ["*"]} | kwargs
+    return tables.read_table(path, **kwargs)
+
+
 def analysis(table, tmp_path, *extra):
     out_folder = tmp_path / "run"
     run_cli(
@@ -46,6 +50,8 @@ def analysis(table, tmp_path, *extra):
         10,
         "--n_splits",
         3,
+        "--target",
+        "target",
         *extra,
     )
     (folder,) = out_folder.iterdir()
@@ -55,27 +61,26 @@ def analysis(table, tmp_path, *extra):
 # read_table
 
 
-def test_read_table_default_is_first_column_target(tmp_path, training_table):
-    table = tables.read_table(csv_of(training_table, tmp_path))
+def test_read_table_all_other_columns_by_pattern(tmp_path, training_table):
+    table = read_csv_table(csv_of(training_table, tmp_path))
 
     assert table.target.name == "target"
     assert table.feature_names == BAND_COLUMNS
     assert table.extra is None
+    assert table.feature_bands is None
 
 
 def test_read_table_target_and_extra(tmp_path, located_table):
     reordered = located_table[[*BAND_COLUMNS, "x", "y", "group", "target"]]
 
-    table = tables.read_table(
-        csv_of(reordered, tmp_path), target="target", extra=["x", "y"]
-    )
+    table = read_csv_table(csv_of(reordered, tmp_path), extra=["x", "y"])
 
     assert table.feature_names == [*BAND_COLUMNS, "group"]
     assert list(table.extra.columns) == ["x", "y"]
 
 
 def test_read_table_features_are_ordered_as_given(tmp_path, located_table):
-    table = tables.read_table(
+    table = read_csv_table(
         csv_of(located_table, tmp_path), features=["band2", "band0"], extra=["x"]
     )
 
@@ -83,7 +88,7 @@ def test_read_table_features_are_ordered_as_given(tmp_path, located_table):
 
 
 def test_features_in_extra_are_not_features(tmp_path, located_table):
-    table = tables.read_table(
+    table = read_csv_table(
         csv_of(located_table, tmp_path), features=["band0", "x"], extra=["x"]
     )
 
@@ -102,11 +107,11 @@ def test_features_in_extra_are_not_features(tmp_path, located_table):
 )
 def test_read_table_errors(tmp_path, located_table, kwargs, message):
     with pytest.raises(ValueError, match=message):
-        tables.read_table(csv_of(located_table, tmp_path), **kwargs)
+        read_csv_table(csv_of(located_table, tmp_path), **kwargs)
 
 
 def test_drop_small_classes_keeps_extra_rows(tmp_path, located_table):
-    table = tables.read_table(csv_of(located_table, tmp_path), extra=["x", "y"])
+    table = read_csv_table(csv_of(located_table, tmp_path), extra=["x", "y"])
     counts = table.target.value_counts()
 
     kept, removed = tables.drop_small_classes(table, counts.max())
@@ -170,7 +175,7 @@ def test_analysis_target_and_features(tmp_path, located_table):
     reordered = located_table[["band3", "band1", "band0", "target"]]
 
     folder = analysis(
-        reordered, tmp_path, "--target", "target", "--features", "band0,band1"
+        reordered, tmp_path, "--features", "band0,band1", "--cv", "random"
     )
 
     bundle, _ = load_model(folder / "model.pkl")
@@ -182,8 +187,8 @@ def test_analysis_spatial_blocks_excludes_coordinates(tmp_path, located_table):
     folder = analysis(
         located_table.drop(columns="group"),
         tmp_path,
-        "--cv",
-        "spatial_blocks",
+        "--features",
+        "*",
         "--block_size",
         500,
     )
@@ -199,6 +204,8 @@ def test_analysis_group_column(tmp_path, located_table):
     folder = analysis(
         located_table[["target", *BAND_COLUMNS, "group"]],
         tmp_path,
+        "--features",
+        "*",
         "--cv",
         "group",
         "--group_column",
@@ -232,19 +239,19 @@ def test_group_cv_scores_below_random_on_clustered_labels(tmp_path):
 @pytest.mark.parametrize(
     "args, message",
     [
-        (["--cv", "spatial_blocks"], "needs --block_size"),
+        ([], "needs --block_size"),
         (["--cv", "group"], "needs --group_column"),
         (
-            ["--cv", "spatial_blocks", "--block_size", 100, "--x_column", "east"],
+            ["--block_size", 100, "--x_column", "east"],
             "No extra column east",
         ),
         (["--cv", "group", "--group_column", "nope"], "No extra column nope"),
-        (["--target", "nope"], "No target column nope"),
+        (["--cv", "random", "--target", "nope"], "No target column nope"),
     ],
 )
 def test_analysis_option_errors(tmp_path, located_table, args, message):
     with pytest.raises(ValueError, match=message):
-        analysis(located_table, tmp_path, *args)
+        analysis(located_table, tmp_path, "--features", "band*", *args)
 
 
 def test_feature_selection_accepts_cv(tmp_path, located_table):
@@ -260,6 +267,8 @@ def test_feature_selection_accepts_cv(tmp_path, located_table):
         "group",
         "--group_column",
         "group",
+        "--target",
+        "target",
         "--features",
         ",".join(BAND_COLUMNS),
     )
@@ -268,59 +277,13 @@ def test_feature_selection_accepts_cv(tmp_path, located_table):
 
 
 def test_coordinates_as_features_warn(tmp_path, located_table, caplog):
-    analysis(located_table.drop(columns="group"), tmp_path)
+    analysis(
+        located_table.drop(columns="group"),
+        tmp_path,
+        "--features",
+        "*",
+        "--cv",
+        "random",
+    )
 
     assert "x and y are used as features" in caplog.text
-
-
-# sample_raster --coords
-
-
-def test_sample_raster_coords(tmp_path, raster_path, sample_pixels):
-    points = pixel_points(
-        tmp_path / "points.gpkg",
-        sample_pixels,
-        range(len(sample_pixels)),
-        crs="EPSG:4326",
-    )
-    out = tmp_path / "out"
-    run_cli(
-        "sample_raster",
-        "--points",
-        points,
-        "--input_raster",
-        raster_path,
-        "--target",
-        "target",
-        "--out_folder",
-        out,
-        "--coords",
-    )
-    (csv,) = out.glob("*.csv")
-    df = pd.read_csv(csv)
-
-    assert list(df.columns) == ["target", *BAND_COLUMNS, "x", "y"]
-    rows, cols = np.array(sample_pixels).T
-    x, y = TRANSFORM * (cols + 0.5, rows + 0.5)
-    np.testing.assert_allclose(df["x"], x[df.index], atol=0.01)
-    np.testing.assert_allclose(df["y"], y[df.index], atol=0.01)
-
-
-def test_sample_raster_without_coords_has_no_xy(tmp_path, raster_path, sample_pixels):
-    points = pixel_points(
-        tmp_path / "points.gpkg", sample_pixels, range(len(sample_pixels))
-    )
-    run_cli(
-        "sample_raster",
-        "--points",
-        points,
-        "--input_raster",
-        raster_path,
-        "--target",
-        "target",
-        "--out_folder",
-        tmp_path / "out",
-    )
-    (csv,) = (tmp_path / "out").glob("*.csv")
-
-    assert list(pd.read_csv(csv).columns) == ["target", *BAND_COLUMNS]

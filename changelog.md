@@ -1,17 +1,17 @@
 ## 0.2.0 (unreleased)
 
-`predict` has been rewritten. **Its command line and outputs differ from 0.1.x**, and so do the outputs of `postprocess_prediction`. **Retrain your models**: scikit-learn is upgraded, and a `.pkl` file is only reliable with the version that saved it. The training commands have new defaults and `analysis` a new output layout, and **TPOT and the logistic regression coefficients are removed**.
+`predict` has been rewritten. **Its command line and outputs differ from 0.1.x**, and so do the outputs of `postprocess_prediction`. **Retrain your models**: scikit-learn is upgraded, and a `.pkl` file is only reliable with the version that saved it. The training commands have new defaults, `analysis` a new output layout and `sample_raster` writes a GeoPackage instead of a CSV and a GeoJSON, and **TPOT and the logistic regression coefficients are removed**.
 
 Training:
 
 - Removed: the `tpot_train` command and `analysis --tpot_model`, with the `tpot`, `xgboost` and `setuptools` dependencies. Pickled TPOT pipelines load only if TPOT is installed separately.
 - Removed: `feature_selection --logistic_regression_coefficients`. The coefficients were unstable with correlated bands and not comparable between classes, which the output did not show.
-- `analysis` and `feature_selection` read comma separated tables with a decimal point, as written by `sample_raster`. Before, the defaults were `;` and `,`: for such tables add `--separator ";" --decimal ","`.
+- `analysis` and `feature_selection` read CSV tables as comma separated with a decimal point. Before, the defaults were `;` and `,`: for such tables add `--separator ";" --decimal ","`.
 - A table with one column, or with a feature that is not a number, is an error that names the problem.
 - `analysis` writes each run into its own folder `<out_folder>/<out_prefix>__<table>__<time>/` with `model.pkl`, `label_map.txt`, `metrics.json`, `metrics.png`, `confusion.png`, `permutation_importance.png`, `predictions.csv` and `run.log`.
 - `metrics.json` is new. The results are also reported with their standard deviation over the folds and with macro F1, and a class with fewer samples than folds gives a warning.
-- New: `--target` and `--features` in `analysis` and `feature_selection` name the target and feature columns, instead of the first column and the rest.
-- New: `--cv spatial_blocks` (with `--block_size`, `--x_column`, `--y_column`) and `--cv group` (with `--group_column`) cross-validate with whole blocks or groups in each fold (`StratifiedGroupKFold`), so that close-by points do not inflate the scores. The columns used for the split are not features. `random` stays the default. `sample_raster --coords` writes the columns `x` and `y` for this.
+- **The target and features are no longer taken from column positions.** A GeoPackage from `sample_raster` records them; a CSV needs `--target` and `--features` (in `read_table` too). `--features` takes names or patterns such as `"B*"`, and `--features_file` reads them one per line.
+- **Cross-validation is by spatial blocks by default** (before: random folds), so that close-by points do not inflate the scores: `--cv spatial_blocks` with `--block_size`, 10 km for a GeoPackage, whose geometry gives the coordinates (a geographic CRS is projected to UTM). A CSV needs `--block_size` and the columns `x` and `y` (`--x_column`, `--y_column`), or `--cv random`. `--cv group` (with `--group_column`) keeps whole groups in each fold. The block size and the number of blocks are printed, and a class in fewer blocks than folds gives a warning. The columns used for the split are not features.
 - New: `analysis --min_samples_leaf` and `--max_samples` (a count of rows or a fraction) make the trees smaller, and cross-validation frees each fold's forest before fitting the next. For training tables large enough to run out of memory; together with `--max_depth`, `--n_estimators` and `--no_permutation_importance`. The defaults are unchanged. Library: `build_random_forest(min_samples_leaf=, max_samples=)`.
 - The legend of the metrics figure is no longer cut off.
 - Each run has its own log file, without colour codes. The output is no longer coloured.
@@ -22,6 +22,13 @@ Nodata and points in the same pixel (**differs from 0.1.x**):
 - `sample_raster --dropna` takes `any` or `all` (before: a value to drop). The value that marks nodata, instead of that of the raster, is `--nodata VALUE`, as in `predict`. A warning says when the raster declares no nodata value.
 - Points in the same pixel are reduced to the first of them if they have the same target. If their targets differ, `sample_raster` stops with a list of them: choose `--duplicates first`, `drop_conflicts` or `keep` (no check, every point stays, as before). Library: `sample_raster(..., nodata=, dropna=, duplicates=)`; `SampledPoints` has `duplicates` and `conflicts`, and `dropped` counts every removed point.
 - Tiles written by an earlier version are not reused by `predict`.
+
+Sampling output (**differs from 0.1.x**):
+
+- `sample_raster` writes one GeoPackage in the CRS of the raster, with all attributes of the points, the bands and, as layer metadata, which column is the target and which are the bands. The CSV and the GeoJSON are no longer written by default: `--csv` also writes a CSV with the coordinates `x` and `y`, and `--shp` (which replaced the GeoJSON before) now writes the Shapefile in addition. `--minimal` leaves out the other attributes.
+- The bands are named by the band descriptions of the raster, or `band0`, `band1`, ... if these are missing or not unique. Before, the descriptions were ignored.
+- A column `fid` of the points is renamed to `fid_original`. Names that a GeoPackage cannot hold, and a band with the name of an attribute (before: it silently replaced the attribute), are errors.
+- Library: `sample_raster(minimal=)`, `SampledPoints.save` and `save_csv`; `SampledPoints.points` is in the CRS of the raster, and the points that were passed in are no longer changed. New dependency `pyogrio` (which geopandas already installs).
 
 Sampling large rasters:
 
@@ -41,8 +48,13 @@ All commands:
 - `feature_selection` reports permutation importance on held-out folds (5-fold cross-validation, 10 repetitions), as `analysis` does. Before, it was computed on the data the forest was fitted on, which a forest nearly memorises, so the ranking was biased. The reported F1 comes from the same cross-validation.
 - `sample_raster` logs the number of dropped points; `--band_names` and `--rename_target` mismatches are `ValueError`s. `set_band_description` raises if the count of descriptions differs from the bands.
 - `predict` names the outputs of a `model.pkl` after its folder.
-- `analysis` saves a model bundle (`point_eo.model.ModelBundle`) in `model.pkl`: the classifier with its class names, feature names, class table, library versions and metadata. `predict` rejects a raster with the wrong number of bands naming the model's feature count, warns if the band descriptions differ from the feature names, and warns if scikit-learn or numpy differ from the versions that made the model. A pickled bare scikit-learn classifier still works.
+- `analysis` saves a model bundle (`point_eo.model.ModelBundle`) in `model.pkl`: the classifier with its class names, feature names, class table, library versions and metadata. `predict` rejects a raster that lacks the bands of the model (see "Bands of the model" below), warns if the band descriptions differ from the feature names, and warns if scikit-learn or numpy differ from the versions that made the model. A pickled bare scikit-learn classifier still works.
 - New: `analysis --class_table`, which stores the codes, names and colours of the class raster in the model. `predict --class_table` and `postprocess_prediction --class_table` override it. The CSV has the columns `code,name[,label][,color]`: `name` is the class label of the training data and `label` the name shown in `_S.tif` (colour table tag, raster attribute table), `_classes.csv` and `_S.qml`. Without `label` the name is shown. `_classes.csv` now has the columns `code,name,label,color` and can be used as a class table.
+
+Bands of the model:
+
+- A model remembers the raster band number of each feature (`ModelBundle.feature_bands`), and `predict` reads only those bands, in the order of the features, and judges nodata on them. The raster needs at least the highest of these numbers, not exactly as many bands as features. A model without band numbers finds its bands by the band descriptions, or by default names (`band0` is band 1), and otherwise by position. A model with a feature that is not a raster band cannot classify rasters.
+- `ModelBundle.check_bands` returns the band numbers that are read, and `predict_array` takes the bands of the features. Model format 2; tiles of earlier runs are not reused.
 
 Command line of `predict` and post-processing:
 

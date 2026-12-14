@@ -29,12 +29,12 @@ or `python data/make_demo_raster.py` in any environment with `point-eo` installe
 ## Data requirements
 
 - **Points** (`sample_raster --points`): any format and CRS that GeoPandas reads, with a column for the class (or other target). They are reprojected to the CRS of the raster. The class labels are always treated as text, also when they are numbers, so `1, 10, 2` sort as text in reports.
-- **Raster**: all bands are features, in band order, and every raster given to `predict` must have the same bands in the same order as the one the model was trained on (`predict` checks the number of bands, and warns if the band descriptions differ). The bands should be named; `sample_raster --band_names` names them in the table if the file has no descriptions.
+- **Raster**: `sample_raster` samples all bands. Give the bands descriptions: they become the column names, and `predict` finds the bands of the model by them. `sample_raster --band_names` names the columns if the file has no descriptions (otherwise they are `band0`, `band1`, ...). A raster given to `predict` needs the bands that the model uses, see [Which bands the model reads](#which-bands-the-model-reads).
 - **CRS**: the raster needs a CRS. If it has none, `predict --assign_crs` sets one for the outputs.
-- **Nodata**: a pixel is nodata when *any* of its bands is, because a classifier needs a measurement in every band. Points on such pixels and outside the raster are left out of the table, and `predict` writes nodata there. `--dropna all` in both commands changes this to *all* bands, and the nodata values of the other bands are then used as if they were measurements. Use the same `--dropna` when training and predicting. The raster should declare its nodata value; if it does not (a warning says so), `--nodata VALUE` gives it, in both commands.
+- **Nodata**: a pixel is nodata when *any* of its bands is, because a classifier needs a measurement in every band. Points on such pixels and outside the raster are left out of the table, and `predict` writes nodata there. `predict` looks only at the bands that the model uses. `--dropna all` in both commands changes this to *all* bands, and the nodata values of the other bands are then used as if they were measurements. Use the same `--dropna` when training and predicting. The raster should declare its nodata value; if it does not (a warning says so), `--nodata VALUE` gives it, in both commands.
 - **Points in the same pixel** are one observation, not several. Points with the same target are reduced to the first of them. If their targets differ, `sample_raster` stops and lists them; `--duplicates first` keeps the first point, `--duplicates drop_conflicts` drops all of them, and `--duplicates keep` skips the check.
 - **Mask** (optional): a one band raster on the same grid as the input (same size and pixel origin), 1 where points are kept and pixels classified. `sample_raster --mask` drops points where it is 0 or nodata, and `predict --mask` classifies only the pixels where it is not 0, and does not read the tiles that have none. Use the same mask in both, so that the model is trained where it is used. A mask on another grid is an error.
-- **Training table**: comma separated with a decimal point, the target in the first column and one column per feature, as `sample_raster` writes it. Other layouts are read with `--separator`, `--decimal`, `--target` and `--features`.
+- **Training table**: the GeoPackage that `sample_raster` writes, which records which column is the target and which are the bands. A CSV works too, with `--target` and `--features` (and `--separator` and `--decimal` if it is not comma separated with a decimal point).
 
 
 ## 01. Sampling data from a raster:
@@ -50,32 +50,31 @@ point-eo sample_raster ^
     --out_folder test_project\samples
 ```
 
-This produces a table of form
+This writes a [GeoPackage](https://www.geopackage.org/) `s2_2018_lataseno__points_clc__corine.gpkg` to the `--out_folder`. It has a point for every kept input point, in the coordinate system of the raster, with all attributes of the input points and a column for every band:
 
-| variable | band0 | band1 |
-|------------|-------|-------|
-| class A    | 123   | 67.7  |
-| class B    | 456   | 23.3  |
+| id | corine | B02 | B03 | ... |
+|----|--------|-----|-----|-----|
+| 0  | 34     | 312 | 540 | ... |
+| 2  | 43     | 287 | 489 | ... |
 
-to a `.csv` and `.geojson` file in the `--out_folder`
+The band columns are named by the band descriptions of the raster, or `band0`, `band1`, ... if the raster has none or two are the same. The GeoPackage also records which column is the target and which are the bands, which `analysis` reads. A GeoPackage opens directly in QGIS. Saving it again in another program can lose that record; `analysis` then asks for `--target` and `--features`.
 
 The points can be in any coordinate system; they are reprojected to that of the raster. Points outside the raster, on nodata (see above) or in a pixel that another point already covers are left out, and their number is printed.
 
-If you want to specify the channel names in the raster, you can pass a `.txt`-file to the `--band_names` argument. The file should have each band name on their own row:
+If you want other names for the bands, pass a `.txt` file to the `--band_names` argument. The file should have each band name on its own row:
 
-```bash
-#bandnames.txt
+```
 height
 NDVI
 ```
 
-This would result in a table
-| variable   | height| NDVI |
-|------------|-------|-------|
-| class A    | 123   | 67.7  |
-| class B    | 456   | 23.3  |
+Other options:
 
-With the parameter `--shp`, output is a shapefile instead of geojson.
+- `--minimal` writes only the target and the bands, not the other attributes of the points.
+- `--csv` also writes a CSV with the same columns and the coordinates `x` and `y`.
+- `--shp` also writes a Shapefile, which cuts column names to 10 characters.
+
+A GeoPackage has some limits on column names: they ignore case (`B1` and `b1` are the same), `geom` cannot be used and about 2000 columns is the most. A column `fid` of the points is renamed to `fid_original`, and a band with the name of an attribute is an error.
 
 See `point-eo sample_raster --help` for all parameters.
 
@@ -85,25 +84,37 @@ The `analysis` -command fits a Random Forest to the data, and evaluates the mode
 
 ```cmd
 point-eo analysis ^
-    --input test_project\samples\s2_2018_lataseno__points_clc__corine.csv ^
+    --input test_project\samples\s2_2018_lataseno__points_clc__corine.gpkg ^
     --out_prefix demo_rf ^
     --out_folder test_project\analysis ^
     --remove_classes_smaller_than 6 ^
-    --class_table data\demo_classes.csv
+    --class_table data\demo_classes.csv ^
+    --block_size 5000
 ```
 
-`data\demo_classes.csv` gives the classes their Corine names and colours in the class raster (see [Class codes](#class-codes)).
+`data\demo_classes.csv` gives the classes their Corine names and colours in the class raster (see [Class codes](#class-codes)). `--block_size` is explained in [Cross-validation by location](#cross-validation-by-location).
 
-The table is read as written by `sample_raster`: comma separated, with a decimal point, the target in the first column and the features after it. For other tables, set `--separator` and `--decimal`, for example `--separator ";" --decimal ","`. If the target is not the first column, or only some columns are features, name them with `--target class` and `--features band0,band1,band2` (the features in the band order of the raster).
+### Target and features
+
+For a GeoPackage written by `sample_raster`, the target is the `--target` of `sample_raster` and the features are the bands. Other columns of the table are not used. To choose yourself:
+
+- `--target class` names another target.
+- `--features B04,B08,B11` uses only these columns, in this order. A name can be a pattern (`*`, `?` and `[...]`), such as `--features "B0*"`, which matches the columns in the order of the table. Use double quotes: the Windows command prompt keeps single quotes.
+- `--features_file features.txt` reads the names or patterns from a file, one per line, instead of `--features`.
+
+A CSV does not say which columns are what, so it needs both `--target` and `--features`, and for tables that are not comma separated with a decimal point also `--separator` and `--decimal`, for example `--separator ";" --decimal ","`. A CSV also has no coordinate system, so see below for the blocks.
+
+A feature that is not a band of the sampled raster (an attribute of the points, such as a height) can be used, but then the model cannot classify rasters, and `analysis` warns.
 
 ### Cross-validation by location
 
-By default the folds are random. When training points are close to each other (several points per field plot, or dense campaigns), neighbours land in both the training and the test fold, and the accuracy is too good. Then split the data by location:
+Training points that are close to each other are alike. With random folds, neighbours end up in both the training and the test fold, and the accuracy looks too good. `analysis` therefore splits the data by location:
 
-- `--cv spatial_blocks --block_size 5000` puts the points of each 5000 m square (the unit of the coordinates) in the same fold. The table needs the coordinate columns `x` and `y` (change the names with `--x_column` and `--y_column`). Make them with `sample_raster --coords`, which adds the coordinates of the points in the CRS of the raster.
+- `--cv spatial_blocks` (default) puts the points of each square block in the same fold. The side of the block is `--block_size`, in the units of the coordinate system of the raster (metres for a geographic one, whose points are projected to UTM for the blocks). The default is 10 km. For a CSV the coordinates are the columns `x` and `y` (change the names with `--x_column` and `--y_column`), and `--block_size` is required.
 - `--cv group --group_column plot` keeps all the rows with the same value in the column `plot` in the same fold.
+- `--cv random` uses random stratified folds.
 
-The columns used for the split are not features, so they are not in the model. Without `--cv` the columns `x` and `y` would be features, and `analysis` warns about it. `feature_selection` has the same options. On the demo data the difference is small, because the points are about 300 m apart; it matters with clustered points.
+The block size and the number of blocks with points are printed. The demo area is small: 10 km gives only 9 blocks there, so the demo uses 5000 m. A class whose points are in fewer blocks than there are folds cannot be in every test fold, and `analysis` warns about it. `analysis` stops if there are fewer blocks than folds. The columns used for the split are not features. `feature_selection` has the same options.
 
 Each run gets its own folder, `<out_folder>\<out_prefix>__<table>__<time>`:
 
@@ -115,7 +126,7 @@ Each run gets its own folder, `<out_folder>\<out_prefix>__<table>__<time>`:
 | `metrics.png` | Scores and number of samples per class |
 | `confusion.png` | Confusion matrix |
 | `permutation_importance.png` | Importance of the features (`.csv` with `--save_permutation_importance`) |
-| `predictions.csv` | Every tested sample: `y_true`, `y_pred`, the probability of every class (`proba_<class>`), the `fold`, the `row` of the training table, and the columns used for the split (such as `x` and `y`). Use the probabilities for precision-recall curves and thresholds |
+| `predictions.csv` | Every tested sample: `y_true`, `y_pred`, the probability of every class (`proba_<class>`), the `fold`, the `row` of the training table, and the columns used for the split (such as `x` and `y`, the coordinates in the coordinate system of the raster). Use the probabilities for precision-recall curves and thresholds |
 | `run.log` | What was printed to the command line |
 
 The scores are also printed, with their standard deviation over the folds. Permutation importance tells how important the different channels are to the final classification.
@@ -129,7 +140,7 @@ The fonts of the output graphs can be changed with the parameters
 
 A `.pkl` file runs code when it is loaded, so only use models you trust.
 
-`predict` checks the bundle against the raster: the number of bands must match, and it warns if the band descriptions of the raster differ from the feature names of the table, or if scikit-learn or numpy differ from the versions that made the model. To fix the codes and colours of the class raster in the model, give `--class_table my_classes.csv` (see `predict` below); `predict --class_table` overrides it.
+`predict` checks the bundle against the raster (see [Which bands the model reads](#which-bands-the-model-reads)) and warns if scikit-learn or numpy differ from the versions that made the model. To fix the codes and colours of the class raster in the model, give `--class_table my_classes.csv` (see `predict` below); `predict --class_table` overrides it.
 
 If your dataset has a lot of classes, the output rasters can be very large, as they have as many channels as your training data has classes. You can reduce the number of classes by removing classes that have less than X samples with the parameter `--remove_classes_smaller_than X`.
 
@@ -149,10 +160,11 @@ Neighbouring spectral bands are strongly correlated. A band can then get a low p
 
 ```cmd
 point-eo feature_selection ^
-    --input test_project\samples\s2_2018_lataseno__points_clc__corine.csv ^
+    --input test_project\samples\s2_2018_lataseno__points_clc__corine.gpkg ^
     --out_prefix demo_ ^
     --out_folder test_project\feature_selection ^
     --remove_classes_smaller_than 6 ^
+    --block_size 5000 ^
     --sequential_feature_selector ^
     --n_features_to_select 5 ^
     --direction forward
@@ -179,6 +191,12 @@ point-eo predict ^
     --extent data\demo_extent.shp
 ```
 
+## Which bands the model reads
+
+A model made from a `sample_raster` GeoPackage remembers the band number of every feature, and `predict` reads those bands of the input, in the order of the features. The raster needs to have at least as many bands as the highest of these numbers, and `predict` warns if its band descriptions differ from the feature names.
+
+A model that does not have the band numbers (trained from a CSV) finds the bands by matching the feature names to the band descriptions, or from the names `band0`, `band1`, .... Failing that, the raster must have exactly as many bands as the model has features, in the same order.
+
 ## Outputs
 
 The outputs are Cloud Optimized GeoTIFFs in the grid and CRS of the input, named `<raster>__<model>` followed by one of the endings below. For a `model.pkl` made by `analysis`, `<model>` is the name of its run folder.
@@ -195,7 +213,7 @@ Choose some of the rasters with `--outputs`, for example `--outputs class,confid
 
 Probabilities and confidence are stored as integers from 0 to 254, with 255 as nodata. The files declare the scale (1/254), so tools that apply it show values from 0 to 1. With `--bit_depth 16` the range is 0 to 65534 and nodata is 65535.
 
-A pixel is nodata when any of its bands is, or with `--dropna all` when all are. If the raster does not declare its nodata value, give it with `--nodata`. Use the same `--dropna` as in `sample_raster`.
+A pixel is nodata when any of the bands that the model reads is, or with `--dropna all` when all of them are. If the raster does not declare its nodata value, give it with `--nodata`. Use the same `--dropna` as in `sample_raster`.
 
 ## Class codes
 

@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import CLASSES, run_cli
+from conftest import CLASSES, CSV_ARGS, run_cli
 
 from point_eo.model import load_model
 
@@ -30,6 +30,7 @@ def analysis(table, tmp_path, *extra, name="run"):
         out_folder,
         "--n_estimators",
         10,
+        *CSV_ARGS,
         *extra,
     )
     return load_model(run_dir(out_folder) / "model.pkl")[0].estimator
@@ -170,6 +171,7 @@ def test_runs_do_not_share_a_log_or_folder(tmp_path, training_table):
             tmp_path / "again",
             "--n_estimators",
             5,
+            *CSV_ARGS,
         )
 
     folders = [run_dir(tmp_path / "run"), *(tmp_path / "again").iterdir()]
@@ -194,6 +196,7 @@ def test_wrong_separator_raises(tmp_path, training_table, command):
             "run",
             "--out_folder",
             tmp_path / "out",
+            *CSV_ARGS,
         )
 
 
@@ -216,6 +219,7 @@ def test_semicolon_separated_table(tmp_path, training_table):
         ";",
         "--decimal",
         ",",
+        *CSV_ARGS,
     )
 
     assert (run_dir(tmp_path / "out") / "model.pkl").exists()
@@ -243,6 +247,7 @@ def feature_selection(table, tmp_path, *extra):
         out_folder,
         "--random_seed",
         0,
+        *CSV_ARGS,
         *extra,
     )
     (log,) = out_folder.glob("*.log")

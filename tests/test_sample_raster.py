@@ -19,8 +19,13 @@ def sample(points, raster, out_folder, *extra):
         out_folder,
         *extra,
     )
-    (csv,) = out_folder.glob("*.csv")
-    return pd.read_csv(csv)
+    return read_output(out_folder)
+
+
+def read_output(out_folder):
+    """The attribute table of the GeoPackage that was written"""
+    (path,) = out_folder.glob("*.gpkg")
+    return pd.DataFrame(gpd.read_file(path).drop(columns="geometry"))
 
 
 def test_sampled_values(tmp_path, raster_path, raster_data, sample_pixels):
@@ -134,22 +139,13 @@ def test_nodata_value_does_not_let_points_outside_the_raster_through(
     assert list(df["target"]) == [2]
 
 
-def test_csv_and_geojson_have_the_same_rows(tmp_path, raster_path):
-    points = pixel_points(tmp_path / "points.gpkg", [(5, 5), (30, 5)], [1, 2])
-
-    df = sample(points, raster_path, tmp_path / "out")
-
-    (geojson,) = (tmp_path / "out").glob("*.geojson")
-    assert list(gpd.read_file(geojson)["target"]) == list(df["target"]) == [2]
-
-
 def test_dots_in_file_names_are_kept(tmp_path, raster_data):
     raster = write_raster(tmp_path / "s2.v2.tif", raster_data)
     points = pixel_points(tmp_path / "field.2024.gpkg", [(30, 5)], [1])
 
     sample(points, raster, tmp_path / "out")
 
-    assert (tmp_path / "out" / "s2.v2__field.2024__target.csv").exists()
+    assert (tmp_path / "out" / "s2.v2__field.2024__target.gpkg").exists()
 
 
 def test_missing_target_column_raises(tmp_path, raster_path):

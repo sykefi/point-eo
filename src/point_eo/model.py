@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import pickle
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ import sklearn
 logger = logging.getLogger(__name__)
 
 # Bump when a bundle written by an older version cannot be used any more
-FORMAT = 1
+FORMAT = 2
 
 # Versions that matter when a pickle is loaded
 CHECKED_VERSIONS = ("scikit-learn", "numpy")
@@ -29,9 +30,22 @@ def current_versions() -> dict[str, str]:
     }
 
 
-def default_feature_names(n: int) -> list[str]:
-    """The names `sample_raster` gives the bands without a band name file"""
-    return [f"band{i}" for i in range(n)]
+def default_band_numbers(names: list[str]) -> list[int] | None:
+    """The band numbers (from 1) of features that all have default names (band0 is
+    band 1), or None if some have another name"""
+    matches = [re.fullmatch(r"band(\d+)", n) for n in names]
+    if not all(matches):
+        return None
+    return [int(m[1]) + 1 for m in matches if m]
+
+
+def bands_by_description(names: list[str], descriptions) -> list[int] | None:
+    """The band numbers (from 1) of the features by the band descriptions of a
+    raster, or None unless every name is the description of exactly one band"""
+    descriptions = list(descriptions or [])
+    if not all(descriptions.count(n) == 1 for n in names):
+        return None
+    return [descriptions.index(n) + 1 for n in names]
 
 
 @dataclass
@@ -47,6 +61,9 @@ class ModelBundle:
             raster, None to number the classes from 1
         versions: of point-eo, scikit-learn and numpy when the model was made
         metadata: free information about the training: table, options, scores
+        feature_bands: the raster band number (from 1) of each feature, None for a
+            feature that is not a raster band (then the model cannot predict
+            rasters). None if the bands are not known
     """
 
     estimator: Any  # fitted classifier with predict_proba
@@ -56,6 +73,7 @@ class ModelBundle:
     versions: dict[str, str] = field(default_factory=current_versions)
     metadata: dict = field(default_factory=dict)
     format: int = FORMAT
+    feature_bands: list[int | None] | None = None
 
     def __post_init__(self):
         if not hasattr(self.estimator, "predict_proba"):
@@ -82,6 +100,17 @@ class ModelBundle:
                     f"The model has {n_features} features, but "
                     f"{len(self.feature_names)} feature names were given"
                 )
+        if self.feature_bands is not None:
+            if self.feature_names is None or len(self.feature_bands) != len(
+                self.feature_names
+            ):
+                raise ValueError("feature_bands needs one value for each feature name")
+            numbers = [b for b in self.feature_bands if b is not None]
+            if len(set(numbers)) != len(numbers) or any(b < 1 for b in numbers):
+                raise ValueError(
+                    f"feature_bands must be different band numbers from 1: "
+                    f"{self.feature_bands}"
+                )
         if self.class_table is not None:
             missing = [c for c in self.classes if c not in self.class_table]
             if missing:
@@ -104,37 +133,94 @@ class ModelBundle:
             return len(self.feature_names)
         return getattr(self.estimator, "n_features_in_", None)
 
-    def check_bands(self, n_bands: int, descriptions=None) -> None:
-        """Raises if the raster has the wrong number of bands, and warns if the
-        band descriptions differ from the feature names.
+    def check_bands(self, n_bands: int, descriptions=None) -> list[int]:
+        """The bands of a raster that the model reads: numbers from 1, in the order
+        of the features. Raises if the raster does not have them.
 
         `descriptions` are the band descriptions of the raster, None for bands
-        without one. Nothing is compared for default names (band0, band1, ...)
-        or when no band is described.
+        without one. The bands are `feature_bands` if the model has them.
+        Otherwise they are found by matching the feature names to the
+        descriptions, or from default names (band0 is band 1), and as a last
+        resort the raster must have as many bands as there are features, in their
+        order. A model without feature names reads all bands.
         """
+        names = self.feature_names
+        described = descriptions is not None and any(d for d in descriptions)
+        if names is None:
+            self._check_count(n_bands)
+            return list(range(1, n_bands + 1))
+
+        by_description = bands_by_description(names, descriptions)
+        if self.feature_bands is not None:
+            others = [
+                n for n, b in zip(names, self.feature_bands, strict=True) if b is None
+            ]
+            if others:
+                raise ValueError(
+                    f"The model cannot predict rasters: its features "
+                    f"{', '.join(others)} are not bands of the sampled raster"
+                )
+            bands = [b for b in self.feature_bands if b is not None]
+            self._check_highest(bands, n_bands)
+            if described and default_band_numbers(names) is None:
+                self._warn_descriptions(bands, descriptions, by_description)
+        elif by_description is not None:
+            bands = by_description
+        elif (numbers := default_band_numbers(names)) is not None:
+            bands = numbers
+            self._check_highest(bands, n_bands)
+        else:
+            self._check_count(n_bands)
+            bands = list(range(1, n_bands + 1))
+            if described:
+                self._warn_descriptions(bands, descriptions)
+            else:
+                logger.warning(
+                    "The raster does not name its bands, so the features are taken "
+                    "from bands 1 to %d in order",
+                    n_bands,
+                )
+        if bands != list(range(1, n_bands + 1)):
+            logger.info(
+                "The model reads the bands %s of the raster",
+                ", ".join(map(str, bands)),
+            )
+        return bands
+
+    def _check_count(self, n_bands: int) -> None:
         if self.n_features is not None and self.n_features != n_bands:
             raise ValueError(
                 f"The model expects {self.n_features} bands, but the raster has "
                 f"{n_bands}"
             )
-        names = self.feature_names
-        if (
-            names is None
-            or descriptions is None
-            or all(d is None for d in descriptions)
-            or names == default_feature_names(len(names))
-        ):
-            return
+
+    def _check_highest(self, bands: list[int], n_bands: int) -> None:
+        if max(bands) > n_bands:
+            raise ValueError(
+                f"The model reads band {max(bands)} of the raster, which has only "
+                f"{n_bands} bands"
+            )
+
+    def _warn_descriptions(self, bands, descriptions, by_description=None) -> None:
+        """Warns if the bands are not described by the names of their features"""
         different = [
-            f"band {i}: {d!r} in the raster, {n!r} in the model"
-            for i, (d, n) in enumerate(zip(descriptions, names, strict=True), start=1)
-            if d != n
+            f"band {i}: {descriptions[i - 1]!r} in the raster, {n!r} in the model"
+            for i, n in zip(bands, self.feature_names or [], strict=True)
+            if descriptions[i - 1] != n
         ]
-        if different:
+        if not different:
+            return
+        logger.warning(
+            "The band descriptions of the raster differ from the features of the "
+            "model, check the band order:\n  %s",
+            "\n  ".join(different[:5]) + ("\n  ..." if len(different) > 5 else ""),
+        )
+        if by_description is not None:
             logger.warning(
-                "The band descriptions of the raster differ from the features "
-                "of the model, check the band order:\n  %s",
-                "\n  ".join(different[:5]) + ("\n  ..." if len(different) > 5 else ""),
+                "The raster has bands with these names at other positions (%s). The "
+                "model reads the band numbers it was trained with, which is wrong "
+                "if the band order of this raster differs",
+                ", ".join(map(str, by_description)),
             )
 
     def check_versions(self) -> None:

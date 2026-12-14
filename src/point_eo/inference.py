@@ -29,7 +29,7 @@ from point_eo.masks import check_mask_grid, read_mask
 from point_eo.model import (
     ModelBundle,
     as_bundle,
-    default_feature_names,
+    default_band_numbers,
     load_model,
     model_name,
 )
@@ -54,7 +54,7 @@ from point_eo.sampling import SampledPoints
 logger = logging.getLogger(__name__)
 
 # Bump when tiles written by an older version cannot be reused
-TILE_FORMAT = 2
+TILE_FORMAT = 3
 
 OUTPUTS = ("proba", "class", "confidence")
 
@@ -72,7 +72,9 @@ def predict_array(
 
     Args:
         model: a `ModelBundle`, or a fitted classifier with `predict_proba`
-        data: (bands, y, x), bands in the order the model was trained on
+        data: (bands, y, x): the bands of the features of the model, in their
+            order. From all the bands of a raster they are picked with
+            `ModelBundle.check_bands`
         valid: (y, x) mask of the pixels to classify, all of them if None
 
     Returns:
@@ -83,7 +85,11 @@ def predict_array(
     if data.ndim != 3:
         raise ValueError(f"Expected a (bands, y, x) array, got shape {data.shape}")
     bundle = as_bundle(model)
-    bundle.check_bands(data.shape[0])
+    if bundle.n_features is not None and bundle.n_features != data.shape[0]:
+        raise ValueError(
+            f"The model expects {bundle.n_features} bands, but the data has "
+            f"{data.shape[0]}"
+        )
 
     if valid is None:
         valid = np.ones(data.shape[1:], dtype=bool)
@@ -104,23 +110,22 @@ def feature_columns(bundle: ModelBundle, sampled: SampledPoints) -> list[str]:
     """The columns of the sampled points to give the model, in its feature order.
 
     A model with feature names gets the columns of those names, so the order of
-    the bands in the points does not matter and extra bands are left out. A
-    model without names (or with the default band0, band1, ...) gets the bands
-    in raster order, and their number must match.
+    the bands in the points does not matter and extra bands are left out.
+    Features with default names (band0, band1, ...) that the points do not have
+    are taken by band number, and a model without names gets all the bands in
+    raster order (see `ModelBundle.check_bands`).
     """
     names = bundle.feature_names
-    if names is None or names == default_feature_names(len(names)):
-        bundle.check_bands(len(sampled.bands))
-        return list(sampled.bands)
-    available = [c for c in sampled.table.columns if c != sampled.target]
-    missing = [n for n in names if n not in available]
-    if missing:
-        raise ValueError(
-            f"The model has features that the sampled points do not: "
-            f"{', '.join(missing)}. The points have: {', '.join(available)}. "
-            f"Give sample_raster the same band_names as in training"
-        )
-    return list(names)
+    if names is not None and all(n in sampled.bands for n in names):
+        return list(names)
+    if names is None or default_band_numbers(names) is not None:
+        return [sampled.bands[i - 1] for i in bundle.check_bands(len(sampled.bands))]
+    missing = [n for n in names if n not in sampled.bands]
+    raise ValueError(
+        f"The model has features that the sampled points do not: "
+        f"{', '.join(missing)}. The points have: {', '.join(sampled.bands)}. "
+        f"Give sample_raster the same band_names as in training"
+    )
 
 
 def predict_points(model, sampled: SampledPoints) -> gpd.GeoDataFrame:
@@ -174,12 +179,19 @@ def tile_windows(width: int, height: int, tile_size: int) -> list[Window]:
     ]
 
 
-def read_window(src, window: Window, nodata: float | None, dropna: str = "any"):
-    """Data and valid mask. `nodata` overrides the mask of the raster"""
+def read_window(
+    src,
+    window: Window,
+    nodata: float | None,
+    dropna: str = "any",
+    indexes: list[int] | None = None,
+):
+    """Data and valid mask of the bands `indexes` (numbers from 1, all if None).
+    `nodata` overrides the mask of the raster"""
     if nodata is None:
-        masked = src.read(window=window, masked=True)
+        masked = src.read(indexes, window=window, masked=True)
         return masked.data, valid_pixels(np.ma.getmaskarray(masked), dropna)
-    data = src.read(window=window)
+    data = src.read(indexes, window=window)
     return data, valid_mask(data, nodata, dropna)
 
 
@@ -396,7 +408,9 @@ def predict_raster(
     Args:
         model: path to a pickled `ModelBundle` (as written by `analysis`) or
             classifier, or a bundle or fitted classifier with `predict_proba`
-        input_path: raster with the bands in the order of the training data
+        input_path: raster with the bands of the training data. Which ones are
+            read is up to the model, see `ModelBundle.check_bands`, and nodata is
+            judged on those
         output_dir: folder for the outputs and, during the run, the tiles
         extent: path or GeoDataFrame, only pixels with their centre inside are
             classified and the output is cropped to its bounds
@@ -465,7 +479,7 @@ def predict_raster(
     out_paths = {key: out_dir / f"{name}_{p.suffix}.tif" for key, p in products.items()}
 
     with rio.open(input_path) as src:
-        bundle.check_bands(src.count, src.descriptions)
+        indexes = bundle.check_bands(src.count, src.descriptions)
         warn_if_unmasked(src, nodata)
         if mask is not None:
             with rio.open(mask) as mask_src:
@@ -496,7 +510,7 @@ def predict_raster(
             previous = read_manifest(tiles_dir)
             tile_size = previous["tile_size"] if previous else None
         tile_size, workers = plan_tiles(
-            src.count,
+            len(indexes),
             np.dtype(src.dtypes[0]).itemsize,
             len(classes),
             tile_size=tile_size,
@@ -569,7 +583,7 @@ def predict_raster(
                 inside = read_mask(mask_dataset(), source)
                 if not inside.any():
                     return
-            data, valid = read_window(dataset(), source, nodata, dropna)
+            data, valid = read_window(dataset(), source, nodata, dropna, indexes)
             if inside is not None:
                 valid &= inside
             transform = window_transform(window, grid["transform"])

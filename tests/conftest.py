@@ -25,6 +25,7 @@ from rasterio.transform import from_origin
 from sklearn.ensemble import RandomForestClassifier
 
 from point_eo import cli
+from point_eo.sampling import SampledPoints
 
 WIDTH, HEIGHT, BANDS = 64, 48, 4
 PIXEL_SIZE = 10
@@ -33,6 +34,12 @@ CRS = "EPSG:32635"
 TRANSFORM = from_origin(500_000, 7_600_000, PIXEL_SIZE, PIXEL_SIZE)
 CLASSES = [11, 22, 33]
 NODATA_ROWS, NODATA_COLS = slice(0, 20), slice(0, 36)
+
+# A CSV says nothing about its columns: what analysis needs for one with a column
+# target and no coordinates
+CSV_ARGS = ("--target", "target", "--features", "*", "--cv", "random")
+# Spatial blocks small enough for the synthetic raster (640 x 480 m)
+BLOCK_ARGS = ("--block_size", "100")
 
 
 def run_cli(*argv):
@@ -65,6 +72,19 @@ def pixel_points(path, pixels, targets, crs=CRS, target_name="target"):
     )
     gdf.to_crs(crs).to_file(path)
     return path
+
+
+def save_samples(path, table, *, target="target", bands=None, crs=CRS):
+    """Writes a table as a GeoPackage of sample_raster, the rows at random places
+    of the raster"""
+    rng = np.random.default_rng(3)
+    cols, rows = rng.uniform(0, WIDTH, len(table)), rng.uniform(0, HEIGHT, len(table))
+    x, y = TRANSFORM * (cols, rows)
+    points = gpd.GeoDataFrame(
+        table.reset_index(drop=True), geometry=gpd.points_from_xy(x, y), crs=CRS
+    ).to_crs(crs)
+    bands = bands or [c for c in table.columns if c.startswith("band")]
+    return SampledPoints(points, target, list(bands), dropped=0).save(path)
 
 
 def class_index():

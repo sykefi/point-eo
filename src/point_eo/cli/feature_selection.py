@@ -71,6 +71,7 @@ def run(args):
 
     model = training.build_random_forest(random_state=args.random_seed)
     logger.info("Cross-validating a baseline Random Forest classifier, 5 folds")
+    groups = cv_groups(args, table)  # the same folds for both methods
     cv = training.cross_validate(
         model,
         X,
@@ -78,7 +79,7 @@ def run(args):
         n_splits=5,
         random_state=args.random_seed,
         importance_repeats=10,
-        groups=cv_groups(args, table),
+        groups=groups,
     )
     metrics = evaluation.evaluate(cv)
     logger.info(
@@ -107,6 +108,8 @@ def run(args):
             feature_names,
             n_features=n_features,
             direction=args.direction,
+            groups=groups,
+            random_state=args.random_seed,
         )
         logger.info("Selected features:")
         for i, feature in enumerate(selected, start=1):

@@ -17,8 +17,9 @@ def add_args(subparser):
     parser = subparser.add_parser(
         "sample_raster",
         help="Sample a raster at points into a training table",
-        description="Samples all bands of a raster at points. Writes a training "
-        "table (CSV) and the same rows with their geometry.",
+        description="Samples all bands of a raster at points. Writes a GeoPackage "
+        "in the CRS of the raster with the attributes of the points and a column "
+        "for every band, which analysis reads.",
     )
     parser.set_defaults(func=main)
     parser.add_argument(
@@ -29,7 +30,11 @@ def add_args(subparser):
         "--target", required=True, help="Column of the points with the class"
     )
     parser.add_argument("--rename_target", help="target column is renamed to this")
-    parser.add_argument("--band_names", help="file with band names as rows")
+    parser.add_argument(
+        "--band_names",
+        help="File with band names as rows. Default: the band descriptions of the "
+        "raster, or band0, band1, ...",
+    )
     add_nodata_args(parser)
     parser.add_argument(
         "--duplicates",
@@ -46,12 +51,6 @@ def add_args(subparser):
         "(or nodata) are dropped. Use the same mask in predict",
     )
     parser.add_argument(
-        "--coords",
-        action="store_true",
-        help="Add the columns x and y (coordinates in the CRS of the raster) to "
-        "the CSV, for analysis --cv spatial_blocks. They are not features",
-    )
-    parser.add_argument(
         "--out_prefix", default="", help="Start of the names of the outputs"
     )
     parser.add_argument(
@@ -60,9 +59,20 @@ def add_args(subparser):
         help="Output folder. Default: the current folder",
     )
     parser.add_argument(
+        "--minimal",
+        action="store_true",
+        help="Write only the target and the bands, not the other attributes of the "
+        "points",
+    )
+    parser.add_argument(
+        "--csv",
+        action="store_true",
+        help="Also write a CSV with the same columns and the coordinates x and y",
+    )
+    parser.add_argument(
         "--shp",
         action="store_true",
-        help="Write the geometries as a Shapefile instead of GeoJSON",
+        help="Also write a Shapefile, which cuts column names to 10 characters",
     )
 
 
@@ -84,8 +94,9 @@ def main(args):
             nodata=args.nodata,
             dropna=args.dropna,
             duplicates=args.duplicates,
-            coords=args.coords,
             mask=args.mask,
+            minimal=args.minimal,
+            reserved_names=("x", "y") if args.csv else (),
         )
     if sampled.target != args.target:
         print(f"Renamed the target column to {sampled.target}")
@@ -105,8 +116,11 @@ def main(args):
     if args.out_prefix != "":
         out_stem = f"{args.out_prefix}__{out_stem}"
 
-    suffix = ".shp" if args.shp else ".geojson"
-
-    sampled.points.to_file(out_folder / f"{out_stem}{suffix}")
-    sampled.table.to_csv(out_folder / f"{out_stem}.csv", index=False)
-    print(f"Saved outputs to {out_folder / f'{out_stem}.csv'}")
+    gpkg = sampled.save(out_folder / f"{out_stem}.gpkg")
+    print(f"Saved outputs to {gpkg}")
+    if args.csv:
+        print(f"and {sampled.save_csv(out_folder / f'{out_stem}.csv')}")
+    if args.shp:
+        shp = out_folder / f"{out_stem}.shp"
+        sampled.points.to_file(shp)
+        print(f"and {shp}")

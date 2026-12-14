@@ -22,26 +22,28 @@ point-eo sample_raster \
     --out_folder test_project/samples
 ```
 
-With coordinates, for `--cv spatial_blocks` (writes to its own folder so that the table below stays without `x` and `y`):
+With a CSV (and the coordinates `x` and `y`) beside the GeoPackage, and only the target and the bands:
 
 ```bash
 point-eo sample_raster \
     --points data/points_clc.geojson \
     --input_raster data/s2_2018_lataseno.tif \
     --target corine \
-    --coords \
-    --out_folder test_project/samples_coords
+    --minimal \
+    --csv \
+    --out_folder test_project/samples_csv
 ```
 
 ## 02. Training a Random Forest model
 
 ```bash
 point-eo analysis \
-    --input test_project/samples/s2_2018_lataseno__points_clc__corine.csv \
+    --input test_project/samples/s2_2018_lataseno__points_clc__corine.gpkg \
     --out_prefix demo_rf \
     --out_folder test_project/analysis \
     --remove_classes_smaller_than 6 \
-    --class_table data/demo_classes.csv
+    --class_table data/demo_classes.csv \
+    --block_size 5000
 ```
 
 Find the newest run folder for the later steps:
@@ -52,29 +54,42 @@ MODEL=$RUN/model.pkl
 echo "$MODEL"
 ```
 
-### Cross-validation by location
+### From a CSV
 
-Spatial blocks (needs the `x` and `y` columns):
+A CSV does not say which columns are the target and the features, and has no coordinate system:
 
 ```bash
 point-eo analysis \
-    --input test_project/samples_coords/s2_2018_lataseno__points_clc__corine.csv \
-    --out_prefix demo_rf_blocks \
+    --input test_project/samples_csv/s2_2018_lataseno__points_clc__corine.csv \
+    --target corine \
+    --features "B*" \
+    --block_size 5000 \
+    --out_prefix demo_rf_csv \
     --out_folder test_project/analysis \
-    --remove_classes_smaller_than 6 \
-    --class_table data/demo_classes.csv \
-    --cv spatial_blocks \
-    --block_size 5000
+    --remove_classes_smaller_than 6
+```
+
+### Selected bands
+
+```bash
+point-eo analysis \
+    --input test_project/samples/s2_2018_lataseno__points_clc__corine.gpkg \
+    --features B04,B08,B11 \
+    --block_size 5000 \
+    --out_prefix demo_rf_3bands \
+    --out_folder test_project/analysis \
+    --remove_classes_smaller_than 6
 ```
 
 ### Larger fonts in the figures
 
 ```bash
 point-eo analysis \
-    --input test_project/samples/s2_2018_lataseno__points_clc__corine.csv \
+    --input test_project/samples/s2_2018_lataseno__points_clc__corine.gpkg \
     --out_prefix demo_rf_fonts \
     --out_folder test_project/analysis \
     --remove_classes_smaller_than 6 \
+    --block_size 5000 \
     --confusion_matrix_fonts "22,20,20" \
     --classification_report_fonts "22,20,20"
 ```
@@ -83,10 +98,11 @@ point-eo analysis \
 
 ```bash
 point-eo feature_selection \
-    --input test_project/samples/s2_2018_lataseno__points_clc__corine.csv \
+    --input test_project/samples/s2_2018_lataseno__points_clc__corine.gpkg \
     --out_prefix demo_ \
     --out_folder test_project/feature_selection \
     --remove_classes_smaller_than 6 \
+    --block_size 5000 \
     --sequential_feature_selector \
     --n_features_to_select 5 \
     --direction forward

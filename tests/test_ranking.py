@@ -83,6 +83,7 @@ def test_analysis_writes_the_probabilities_and_ranking_scores(tmp_path, training
     run_cli(
         "analysis", "--input", csv, "--out_folder", tmp_path / "run",
         "--out_prefix", "run", "--n_estimators", 10, "--n_splits", 3,
+        "--target", "target", "--features", "*",
         "--cv", "spatial_blocks", "--block_size", 1000,
         "--no_permutation_importance",
     )  # fmt: skip

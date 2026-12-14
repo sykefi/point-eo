@@ -148,6 +148,16 @@ def cross_validate(
                     count,
                     n_splits,
                 )
+            elif groups is not None:
+                in_groups = len(np.unique(groups[y == name]))
+                if in_groups < n_splits:
+                    logger.warning(
+                        "Class %s is in %d groups (spatial blocks), fewer than the "
+                        "%d folds: it cannot be in every test fold",
+                        name,
+                        in_groups,
+                        n_splits,
+                    )
 
     folds = []
     for i, (train, test) in enumerate(splitter.split(X, y, groups)):

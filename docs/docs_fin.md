@@ -28,9 +28,9 @@ pixi run demo-data
 Komennot on kirjoitettu Windowsin komentokehotteelle (rivinvaihtomerkki `^`;
 PowerShellissä `` ` `` ja UNIX-komentorivillä `\`).
 
-1. Poimi rasterin arvot pisteiden kohdalta taulukoksi. Kohdeluokan sarake
-   annetaan parametrilla `--target`. Pisteet saavat olla muussa koordinaatistossa
-   kuin raster. Ne muunnetaan rasterin koordinaatistoon.
+1. Poimi rasterin arvot pisteiden kohdalta. Kohdeluokan sarake annetaan
+   parametrilla `--target`. Pisteet saavat olla muussa koordinaatistossa kuin
+   rasteri. Ne muunnetaan rasterin koordinaatistoon.
 
    ```cmd
    point-eo sample_raster ^
@@ -40,30 +40,38 @@ PowerShellissä `` ` `` ja UNIX-komentorivillä `\`).
        --out_folder test_project\samples
    ```
 
+   Tulos on GeoPackage-tiedosto, jossa ovat pisteiden kaikki ominaisuustiedot ja
+   sarake jokaiselle kanavalle. Kanavasarakkeet saavat nimensä rasterin
+   kanavakuvauksista (muuten `band0`, `band1`, ...), tai nimet voi antaa
+   tekstitiedostolla (`--band_names`, yksi nimi riviä kohti). `--minimal`
+   kirjoittaa vain kohdeluokan ja kanavat, `--csv` lisäksi CSV-tiedoston
+   (sarakkeet `x` ja `y` mukana) ja `--shp` lisäksi Shapefile-tiedoston.
+
    Piste on nodata, jos jokin sen kanavista on nodata (`--dropna all`: vasta kun
    kaikki ovat). Käytä samaa `--dropna`-arvoa `predict`-komennossa. Jos useampi
    piste osuu samaan pikseliin ja luokat eroavat, komento pysähtyy: valitse
    `--duplicates first`, `drop_conflicts` tai `keep`.
 
-   Kanavien nimet voi antaa tekstitiedostolla (`--band_names`, yksi nimi
-   riviä kohti). Sijaintisarakkeet `x` ja `y` saa mukaan parametrilla `--coords`.
-
-2. Kouluta Random Forest ja arvioi se ristiinvalidoinnilla. Taulukon ensimmäinen
-   sarake on kohdeluokka ja muut sarakkeet piirteitä. Muut sarakkeet nimetään
-   parametreilla `--target` ja `--features`.
+2. Kouluta Random Forest ja arvioi se ristiinvalidoinnilla. GeoPackage-tiedosto
+   kertoo kohdeluokan ja kanavat. Muut sarakkeet valitaan parametreilla
+   `--target` ja `--features` (esim. `--features "B0*"`) tai `--features_file`.
+   CSV-tiedostolle nämä ovat pakollisia.
 
    ```cmd
    point-eo analysis ^
-       --input test_project\samples\s2_2018_lataseno__points_clc__corine.csv ^
+       --input test_project\samples\s2_2018_lataseno__points_clc__corine.gpkg ^
        --out_prefix demo_rf ^
        --out_folder test_project\analysis ^
-       --remove_classes_smaller_than 6
+       --remove_classes_smaller_than 6 ^
+       --block_size 5000
    ```
 
-   Jos opetuspisteet ovat lähellä toisiaan, satunnainen ristiinvalidointi
-   yliarvioi tarkkuutta. Silloin data jaetaan sijainnin mukaan:
-   `--cv spatial_blocks --block_size 5000` (vaatii sarakkeet `x` ja `y`) tai
-   `--cv group --group_column ryhmä`.
+   Lähekkäiset pisteet muistuttavat toisiaan, joten satunnainen
+   ristiinvalidointi yliarvioisi tarkkuutta. Oletuksena data jaetaan sijainnin
+   mukaan neliöihin (`--cv spatial_blocks`), joiden sivu on `--block_size`
+   (oletus 10 km). CSV:llä
+   `--block_size` on pakollinen ja koordinaatit ovat sarakkeissa `x` ja `y`.
+   Muut vaihtoehdot ovat `--cv group --group_column ryhmä` ja `--cv random`.
 
    Jokainen ajo saa oman kansionsa
    `<out_folder>\<out_prefix>__<taulukko>__<aika>`, jossa ovat malli
@@ -80,6 +88,8 @@ PowerShellissä `` ` `` ja UNIX-komentorivillä `\`).
        --input_raster data\s2_2018_lataseno.tif ^
        --out_folder test_project\predictions
    ```
+
+   `predict` lukee rasterista ne kanavat, joita malli käyttää.
 
    Tulokset ovat Cloud Optimized GeoTIFF -rastereita, joiden koordinaatisto ja
    ruudukko ovat samat kuin syöterasterissa:

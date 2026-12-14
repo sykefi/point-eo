@@ -149,6 +149,17 @@ def run(args, run_dir: Path, timestamp: str):
     from point_eo.postprocess import class_entries, read_class_table
 
     table, removed = load_table(args)
+    if table.feature_bands and None in table.feature_bands:
+        others = [
+            name
+            for name, band in zip(table.feature_names, table.feature_bands, strict=True)
+            if band is None
+        ]
+        logger.warning(
+            "The features %s are not bands of the sampled raster: the model "
+            "cannot predict rasters",
+            ", ".join(others),
+        )
     class_table = None
     if args.class_table:
         class_table = read_class_table(args.class_table)
@@ -228,6 +239,7 @@ def run(args, run_dir: Path, timestamp: str):
     bundle = ModelBundle.from_estimator(
         model,
         feature_names=table.feature_names,
+        feature_bands=table.feature_bands,
         class_table=class_table,
         versions=metrics["versions"],
         metadata={

@@ -6,7 +6,7 @@ import pickle
 import numpy as np
 import pytest
 import rasterio as rio
-from conftest import BANDS, CLASSES, run_cli, write_raster
+from conftest import BANDS, CLASSES, CSV_ARGS, run_cli, write_raster
 
 from point_eo import model as model_module
 from point_eo.inference import predict_array, predict_raster
@@ -35,6 +35,7 @@ def train(tmp_path, training_table, *extra):
         tmp_path / "out",
         "--n_estimators",
         10,
+        *CSV_ARGS,
         *extra,
     )
     (folder,) = (tmp_path / "out").iterdir()
@@ -121,13 +122,15 @@ def test_wrong_band_count_names_the_model(tmp_path, bundle):
 def test_differing_band_descriptions_warn(tmp_path, bundle, raster_data, caplog):
     raster = write_raster(tmp_path / "r.tif", raster_data)
     with rio.open(raster, "r+") as dst:
-        dst.descriptions = ["B3", "B1", "B2", "B0"]
+        dst.descriptions = ["B3", "B1", "B2", "other"]
 
     with caplog.at_level(logging.WARNING):
         predict_raster(bundle, raster, tmp_path / "out", outputs=["class"])
 
     assert "band descriptions" in caplog.text
     assert "band 1: 'B3' in the raster, 'B0' in the model" in caplog.text
+    # not all names are found, so the bands are used in order
+    assert "reads the bands" not in caplog.text
 
 
 def test_matching_or_missing_descriptions_do_not_warn(
