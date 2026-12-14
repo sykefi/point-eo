@@ -29,7 +29,6 @@ from point_eo.masks import check_mask_grid, read_mask
 from point_eo.model import (
     ModelBundle,
     as_bundle,
-    default_band_numbers,
     load_model,
     model_name,
 )
@@ -106,38 +105,42 @@ def predict_array(
     return proba
 
 
-def feature_columns(bundle: ModelBundle, sampled: SampledPoints) -> list[str]:
+def feature_columns(
+    bundle: ModelBundle, sampled: SampledPoints, bands: list[int] | None = None
+) -> list[str]:
     """The columns of the sampled points to give the model, in its feature order.
 
-    A model with feature names gets the columns of those names, so the order of
-    the bands in the points does not matter and extra bands are left out.
-    Features with default names (band0, band1, ...) that the points do not have
-    are taken by band number, and a model without names gets all the bands in
-    raster order (see `ModelBundle.check_bands`).
+    They are the bands that `predict_raster` would read from the sampled raster
+    (see `ModelBundle.check_bands`; `bands` chooses them by hand), whatever the
+    columns are named. The one exception: a model that does not know its training
+    bands (trained from a CSV, or made by hand) first takes the columns with the
+    names of its features, as `band_names` may have given the points those names.
     """
     names = bundle.feature_names
-    if names is not None and all(n in sampled.bands for n in names):
+    if (
+        bands is None
+        and bundle.feature_bands is None
+        and names is not None
+        and all(n in sampled.bands for n in names)
+    ):
         return list(names)
-    if names is None or default_band_numbers(names) is not None:
-        numbers = bundle.check_bands(len(sampled.bands), sampled.descriptions)
-        return [sampled.bands[i - 1] for i in numbers]
-    missing = [n for n in names if n not in sampled.bands]
-    raise ValueError(
-        f"The model has features that the sampled points do not: "
-        f"{', '.join(missing)}. The points have: {', '.join(sampled.bands)}. "
-        f"Give sample_raster the same band_names as in training"
-    )
+    numbers = bundle.check_bands(len(sampled.bands), sampled.descriptions, bands)
+    return [sampled.bands[i - 1] for i in numbers]
 
 
-def predict_points(model, sampled: SampledPoints) -> gpd.GeoDataFrame:
+def predict_points(
+    model, sampled: SampledPoints, *, bands: list[int] | None = None
+) -> gpd.GeoDataFrame:
     """Predicts the points of `sample_raster`, for example a validation set.
 
     Args:
         model: a `ModelBundle`, a path to a pickle or a fitted classifier with
             `predict_proba`
-        sampled: the result of `sample_raster`. The features are taken by name
-            if the model knows them (see `feature_columns`), so sample the
-            validation points with the `band_names` of the training points.
+        sampled: the result of `sample_raster`. The bands are chosen as
+            `predict_raster` chooses them for the sampled raster (see
+            `feature_columns`).
+        bands: the raster bands to use, numbers from 1 in the order of the
+            features of the model, as in `predict_raster`
 
     Returns:
         A GeoDataFrame of the sampled points with the columns `predicted` (the
@@ -159,7 +162,7 @@ def predict_points(model, sampled: SampledPoints) -> gpd.GeoDataFrame:
     if clash:
         raise ValueError(f"The points already have the columns {', '.join(clash)}")
 
-    columns = feature_columns(bundle, sampled)
+    columns = feature_columns(bundle, sampled, bands)
     proba = bundle.estimator.predict_proba(sampled.table[columns].to_numpy())
     result = pd.DataFrame(proba, columns=new[2:], index=points.index).astype("float32")
     result.insert(0, "confidence", proba.max(axis=1).astype("float32"))

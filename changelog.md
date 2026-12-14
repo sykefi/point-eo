@@ -88,7 +88,7 @@ Masks and ranking scores:
 
 Other changes:
 
-- New: `predict_points(model, sample_raster(...))` predicts sampled points, such as a validation set, as a GeoDataFrame with `predicted`, `confidence` and `proba_<class>`; features are matched to the model by name. `evaluate_predictions(y_true, y_pred, classes)` returns the metrics and confusion matrix. Library only, no command.
+- New: `predict_points(model, sample_raster(...))` predicts sampled points, such as a validation set, as a GeoDataFrame with `predicted`, `confidence` and `proba_<class>`; the bands are chosen as `predict` chooses them (a model without recorded training bands takes the columns with its feature names first), and `bands=` chooses them by hand. `evaluate_predictions(y_true, y_pred, classes)` returns the metrics and confusion matrix. Library only, no command.
 - Python functions `point_eo.inference.predict_array` and `predict_raster`, replacing `create_cell_grid`, `calculate` and `merge_folder`.
 - `analysis` and `feature_selection` treat all class labels as strings. Numbers are therefore sorted as text (`1, 10, 2`) in reports and in the label map. A missing target value is an error.
 - No command requires the GDAL Python bindings.

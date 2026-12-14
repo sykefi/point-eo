@@ -455,3 +455,102 @@ def test_bad_band_list(value, capsys):
             value,
         )
     assert "band numbers from 1" in capsys.readouterr().err
+
+
+def confidence_at(tmp_path, bundle, raster, pixels, **kwargs):
+    """The confidence that predict_raster gives the pixels, 0 to 1"""
+    result = predict_raster(
+        bundle, raster, tmp_path / "map", outputs=["confidence"], **kwargs
+    )
+    rows, cols = np.array(pixels).T
+    with rio.open(result.outputs["confidence"]) as src:
+        return src.read(1)[rows, cols] * src.scales[0]
+
+
+@pytest.mark.parametrize(
+    ("order", "descriptions"),
+    [
+        pytest.param([0, 1, 2, 3], NAMES, id="training raster"),
+        pytest.param([3, 2, 1, 0], NAMES[::-1], id="reordered"),
+        pytest.param([3, 2, 1, 0], [None] * 4, id="no descriptions"),
+        pytest.param([3, 2, 1, 0], ["a", "b", "c", "d"], id="other names"),
+        pytest.param([0, 1, 2, 3], [*NAMES[:3], "x"], id="one band renamed"),
+    ],
+)
+def test_points_are_read_as_predict_reads_them(
+    tmp_path, training_table, raster_data, sample_pixels, order, descriptions
+):
+    """The column names, from --band_names, are those of the features, but the
+    model knows its training bands: the columns do not decide"""
+    bundle = two_band_model(
+        training_table,
+        ["band2", "band3"],
+        feature_names=["red", "nir"],
+        feature_bands=[3, 4],
+        raster_descriptions=NAMES,
+    )
+    raster = write_raster(tmp_path / "r.tif", raster_data[order])
+    if any(descriptions):
+        with rio.open(raster, "r+") as dst:
+            dst.descriptions = descriptions
+    points = pixel_points(tmp_path / "p.gpkg", sample_pixels, [1] * len(sample_pixels))
+    sampled = sample_raster(
+        points,
+        raster,
+        target="target",
+        band_names=["nir", "red", "g", "b"],
+        duplicates="keep",
+    )
+
+    result = predict_points(bundle, sampled)
+
+    np.testing.assert_allclose(
+        result["confidence"],
+        confidence_at(tmp_path, bundle, raster, sample_pixels),
+        atol=0.5 / 254 + 1e-6,
+    )
+
+
+def test_points_raise_and_take_bands_like_predict(
+    tmp_path, training_table, raster_data, sample_pixels
+):
+    bundle = two_band_model(
+        training_table,
+        ["band2", "band3"],
+        feature_names=["red", "nir"],
+        feature_bands=[3, 4],
+        raster_descriptions=NAMES,
+    )
+    # one needed band is gone and the other has moved
+    raster = described(tmp_path, raster_data, ["B08", "B03", "x", "y"])
+    points = pixel_points(tmp_path / "p.gpkg", sample_pixels, [1] * len(sample_pixels))
+    sampled = sample_raster(points, raster, target="target")
+
+    for predict in (
+        lambda: predict_points(bundle, sampled),
+        lambda: predict_raster(bundle, raster, tmp_path / "out"),
+    ):
+        with pytest.raises(ValueError, match=r"(?s)training band .*--bands"):
+            predict()
+
+    result = predict_points(bundle, sampled, bands=[3, 1])
+    np.testing.assert_allclose(
+        result["confidence"],
+        confidence_at(tmp_path, bundle, raster, sample_pixels, bands=[3, 1]),
+        atol=0.5 / 254 + 1e-6,
+    )
+
+
+def test_points_refuse_a_feature_that_is_not_a_band(
+    tmp_path, training_table, raster_path
+):
+    bundle = two_band_model(
+        training_table,
+        ["band0", "band1"],
+        feature_names=["band0", "height"],
+        feature_bands=[1, None],
+    )
+    points = pixel_points(tmp_path / "p.gpkg", [(30, 5)], [1])
+
+    with pytest.raises(ValueError, match="height are not bands"):
+        predict_points(bundle, sample_raster(points, raster_path, target="target"))

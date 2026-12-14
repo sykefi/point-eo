@@ -71,12 +71,20 @@ def test_features_are_taken_by_name_in_the_order_of_the_model(
     )
 
 
-def test_missing_features_name_the_missing_ones(validation, raster_path, model):
+def test_names_that_are_not_columns_are_read_as_predict_reads_them(
+    validation, raster_path, model, caplog
+):
+    """A model without recorded training bands, and points without its names:
+    the bands in order, with a warning"""
     bundle = ModelBundle.from_estimator(model, feature_names=NAMES)
     sampled = sample_raster(validation, raster_path, target="target")
 
-    with pytest.raises(ValueError, match=r"b0.*band_names"):
-        predict_points(bundle, sampled)
+    result = predict_points(bundle, sampled)
+
+    assert "does not name its bands" in caplog.text
+    assert np.allclose(
+        result["confidence"], predict_points(model, sampled)["confidence"]
+    )
 
 
 def test_model_without_names_checks_the_number_of_bands(validation, raster_path, model):
