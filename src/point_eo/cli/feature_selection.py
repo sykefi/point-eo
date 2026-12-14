@@ -24,8 +24,8 @@ def add_args(subparser):
     parser = subparser.add_parser(
         "feature_selection",
         help="Compare the importance of the features of a training table",
-        description="Runs different algorithms for comparing feature importances "
-        "on a training table.",
+        description="Ranks the features of a training table by permutation "
+        "importance and optionally selects some of them sequentially.",
     )
     parser.set_defaults(func=main)
     add_table_args(parser)
@@ -39,13 +39,14 @@ def add_args(subparser):
     parser.add_argument(
         "--n_features_to_select",
         type=positive_int,
-        help="parameter n_features_to_select for SequentialFeatureSelector",
+        help="parameter n_features_to_select for SequentialFeatureSelector. "
+        "Default auto, half of the features",
     )
     parser.add_argument(
         "--direction",
         choices=["forward", "backward"],
         default="forward",
-        help="parameter direction for SequentialFeatureSelector",
+        help="parameter direction for SequentialFeatureSelector. Default forward",
     )
 
 

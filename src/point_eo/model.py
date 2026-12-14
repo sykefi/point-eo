@@ -55,7 +55,7 @@ class ModelBundle:
     Attributes:
         estimator: fitted classifier with `predict_proba`
         classes: class labels, in the order of the probabilities
-        feature_names: the features in the order of the raster bands, None if
+        feature_names: the features in the order the model takes them, None if
             unknown (a model that was not trained by `analysis`)
         class_table: `{name: (code, colour or None, label or None)}` for the class
             raster, None to number the classes from 1

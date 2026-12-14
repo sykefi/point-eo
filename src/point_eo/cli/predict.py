@@ -52,8 +52,8 @@ def add_args(subparser):
     parser.add_argument(
         "--class_table",
         help="CSV with the columns code,name[,label][,color] that sets the "
-        "values, names and colours of the class raster. Default: classes numbered "
-        "from 1",
+        "values, names and colours of the class raster. Default: the table stored "
+        "in the model, else classes numbered from 1",
     )
     parser.add_argument(
         "--extent",

@@ -29,8 +29,8 @@ or `python data/make_demo_raster.py` in any environment with `point-eo` installe
 ## Data requirements
 
 - **Points** (`sample_raster --points`): any format and CRS that GeoPandas reads, with a column for the class (or other target). They are reprojected to the CRS of the raster. The class labels are always treated as text, also when they are numbers, so `1, 10, 2` sort as text in reports.
-- **Raster**: `sample_raster` samples all bands. Give the bands descriptions: they become the column names, and `predict` finds the bands of the model by them. `sample_raster --band_names` names the columns if the file has no descriptions (otherwise they are `band0`, `band1`, ...). A raster given to `predict` needs the bands that the model uses, see [Which bands the model reads](#which-bands-the-model-reads).
-- **CRS**: the raster needs a CRS. If it has none, `predict --assign_crs` sets one for the outputs.
+- **Raster**: `sample_raster` samples all bands. Give the bands descriptions: they become the column names, and `predict` finds the bands of the model by them. `sample_raster --band_names` lets you name the columns; without it, a file with no descriptions gives the names `band0`, `band1` and so on. A raster given to `predict` needs the bands that the model uses, see [Which bands the model reads](#which-bands-the-model-reads).
+- **CRS**: `sample_raster` needs a raster with a CRS. `predict` also reads one without. `--assign_crs` then sets the CRS of the outputs (the input file is not changed), which `--extent` needs; without it, `predict` warns and the outputs have no CRS either.
 - **Nodata**: a pixel is nodata when *any* of its bands is, because a classifier needs a measurement in every band. Points on such pixels and outside the raster are left out of the table, and `predict` writes nodata there. `predict` looks only at the bands that the model uses. `--dropna all` in both commands changes this to *all* bands, and the nodata values of the other bands are then used as if they were measurements. Use the same `--dropna` when training and predicting. The raster should declare its nodata value; if it does not (a warning says so), `--nodata VALUE` gives it, in both commands.
 - **Points in the same pixel** are one observation, not several. Points with the same target are reduced to the first of them. If their targets differ, `sample_raster` stops and lists them; `--duplicates first` keeps the first point, `--duplicates drop_conflicts` drops all of them, and `--duplicates keep` skips the check.
 - **Mask** (optional): a one band raster on the same grid as the input (same size and pixel origin), 1 where points are kept and pixels classified. `sample_raster --mask` drops points where it is 0 or nodata, and `predict --mask` classifies only the pixels where it is not 0, and does not read the tiles that have none. Use the same mask in both, so that the model is trained where it is used. A mask on another grid is an error.
@@ -54,14 +54,14 @@ This writes a [GeoPackage](https://www.geopackage.org/) `s2_2018_lataseno__point
 
 | id | corine | B02 | B03 | ... |
 |----|--------|-----|-----|-----|
-| 0  | 34     | 312 | 540 | ... |
-| 2  | 43     | 287 | 489 | ... |
+| 0  | 34     | 236 | 426 | ... |
+| 2  | 43     | 369 | 640 | ... |
 
 The band columns are named by the band descriptions of the raster, or `band0`, `band1`, ... if the raster has none or two are the same. The GeoPackage also records which column is the target and which are the bands, which `analysis` reads. A GeoPackage opens directly in QGIS. Saving it again in another program can lose that record; `analysis` then asks for `--target` and `--features`.
 
 The points can be in any coordinate system; they are reprojected to that of the raster. Points outside the raster, on nodata (see above) or in a pixel that another point already covers are left out, and their number is printed.
 
-If you want other names for the bands, pass a `.txt` file to the `--band_names` argument. The file should have each band name on its own row:
+If you want other names for the bands, pass a `.txt` file to the `--band_names` argument. The file should have each band name on its own row, one for every band of the raster, for example for two bands:
 
 ```
 height
@@ -104,7 +104,7 @@ For a GeoPackage written by `sample_raster`, the target is the `--target` of `sa
 
 A CSV does not say which columns are what, so it needs both `--target` and `--features`, and for tables that are not comma separated with a decimal point also `--separator` and `--decimal`, for example `--separator ";" --decimal ","`. A CSV also has no coordinate system, so see below for the blocks.
 
-A feature that is not a band of the sampled raster (an attribute of the points, such as a height) can be used, but then the model cannot classify rasters, and `analysis` warns.
+A feature that is not a band of the sampled raster (an attribute of the points, such as a height) can be used, but then `analysis` warns that the model cannot classify rasters: `predict` refuses it, unless `--bands` gives a raster band for every feature.
 
 ### Cross-validation by location
 
@@ -140,9 +140,9 @@ The fonts of the output graphs can be changed with the parameters
 
 A `.pkl` file runs code when it is loaded, so only use models you trust.
 
-`predict` checks the bundle against the raster (see [Which bands the model reads](#which-bands-the-model-reads)) and warns if scikit-learn or numpy differ from the versions that made the model. To fix the codes and colours of the class raster in the model, give `--class_table my_classes.csv` (see `predict` below); `predict --class_table` overrides it.
+`predict` checks the bundle against the raster (see [Which bands the model reads](#which-bands-the-model-reads)) and warns if scikit-learn or numpy differ from the versions that made the model. To fix the codes and colours of the class raster in the model, give `analysis --class_table my_classes.csv` (see [Class codes](#class-codes)); `predict --class_table` overrides it.
 
-If your dataset has a lot of classes, the output rasters can be very large, as they have as many channels as your training data has classes. You can reduce the number of classes by removing classes that have less than X samples with the parameter `--remove_classes_smaller_than X`.
+If your dataset has a lot of classes, the probability raster can be very large, as it has as many channels as your training data has classes. You can reduce the number of classes by removing classes that have less than X samples with the parameter `--remove_classes_smaller_than X`.
 
 With our test dataset the graphs look like this:
 
@@ -222,7 +222,7 @@ The outputs are Cloud Optimized GeoTIFFs in the grid and CRS of the input, named
 | `_C.tif` | Class probabilities, one band per class, named after the class |
 | `_S.tif` | The most probable class |
 | `_M.tif` | The probability of that class |
-| `_classes.csv` | Code, name and colour of every class in `_S.tif` |
+| `_classes.csv` | Code, name, label and colour of every class in `_S.tif` |
 | `_S.qml` | QGIS style, loaded automatically with `_S.tif` |
 
 Choose some of the rasters with `--outputs`, for example `--outputs class,confidence`. The probability raster has as many bands as there are classes, so it is by far the largest.
@@ -233,7 +233,7 @@ A pixel is nodata when any of the bands that the model reads is, or with `--drop
 
 ## Class codes
 
-A pixel of `_S.tif` holds a number. By default the classes are numbered from 1 in sorted order, so without a class table `1` is class `23` in the demo. The names are stored in the file and in `_classes.csv`.
+A pixel of `_S.tif` holds a number. By default the classes of the model are numbered from 1, names that are numbers in numeric order and before the others, so without a class table `1` is class `23` in the demo. The names are stored in the file and in `_classes.csv`.
 
 To choose the numbers, names and colours yourself, and to keep them the same between models, give a comma separated file with `--class_table`, either to `analysis` (it is stored in the model) or to `predict` (it overrides the model's). The columns are:
 

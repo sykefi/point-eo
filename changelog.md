@@ -39,7 +39,7 @@ All commands:
 
 - Old spellings that still work during 0.2.x, with a warning: `sample_raster --input` (now `--points`) and `feature_selection --n_features` (now `--n_features_to_select`).
 - Abbreviated arguments are not accepted.
-- Dependencies: `dask`, `scipy`, `xarray` and `rioxarray` are no longer required (the package does not import them; `pip install point-eo[notebook]` adds the last two for the demo notebook), and the remaining ones have lower bounds (geopandas 1.0 or newer). CI installs the built wheel with pip, without conda, and runs the fast tests on it.
+- Dependencies: `dask`, `scipy`, `xarray` and `rioxarray` are no longer required (the package does not import them; `pip install point-eo[notebook]` adds the last two, and `ipykernel`, for the demo notebook), and the remaining ones have lower bounds (geopandas 1.0 or newer). CI installs the built wheel with pip, without conda, and runs the fast tests on it.
 - scikit-learn has no upper version limit (before: below 1.6). The pixi environment has 1.9.1.
 - Python has no upper version limit (before: below 3.13). The pixi environment has 3.12; CI also installs the wheel on 3.14.
 - `--version` and help texts for every command and argument. `--help` starts faster.
@@ -48,13 +48,13 @@ All commands:
 - `feature_selection` reports permutation importance on held-out folds (5-fold cross-validation, 10 repetitions), as `analysis` does. Before, it was computed on the data the forest was fitted on, which a forest nearly memorises, so the ranking was biased. The reported F1 comes from the same cross-validation.
 - `sample_raster` logs the number of dropped points; `--band_names` and `--rename_target` mismatches are `ValueError`s. `set_band_description` raises if the count of descriptions differs from the bands.
 - `predict` names the outputs of a `model.pkl` after its folder.
-- `analysis` saves a model bundle (`point_eo.model.ModelBundle`) in `model.pkl`: the classifier with its class names, feature names, class table, library versions and metadata. `predict` rejects a raster that lacks the bands of the model (see "Bands of the model" below), warns if the band descriptions differ from the feature names, and warns if scikit-learn or numpy differ from the versions that made the model. A pickled bare scikit-learn classifier still works.
+- `analysis` saves a model bundle (`point_eo.model.ModelBundle`) in `model.pkl`: the classifier with its class names, feature names, class table, library versions and metadata. `predict` rejects a raster that lacks the bands of the model (see "Bands of the model" below), warns if the band descriptions differ from those of the training raster, and warns if scikit-learn or numpy differ from the versions that made the model. A pickled bare scikit-learn classifier still works.
 - New: `analysis --class_table`, which stores the codes, names and colours of the class raster in the model. `predict --class_table` and `postprocess_prediction --class_table` override it. The CSV has the columns `code,name[,label][,color]`: `name` is the class label of the training data and `label` the name shown in `_S.tif` (colour table tag, raster attribute table), `_classes.csv` and `_S.qml`. Without `label` the name is shown. `_classes.csv` now has the columns `code,name,label,color` and can be used as a class table.
 
 Bands of the model:
 
 - A model remembers the raster band number of each feature and the band descriptions of the training raster (`ModelBundle.feature_bands`, `raster_descriptions`). `predict` reads only those bands, in the order of the features, and judges nodata on them. If the raster has the descriptions at other positions (another order, more bands, only the needed ones), the bands are found by them; without descriptions, or with different ones, the training band numbers are used with a warning; if only some of the needed bands can be found at other positions, it is an error.
-- A model trained from a CSV finds its bands by the feature names in the band descriptions, or by default names (`band0` is band 1), and otherwise by position. A model with a feature that is not a raster band cannot classify rasters.
+- A model trained from a CSV finds its bands by the feature names in the band descriptions, or by default names (`band0` is band 1), and otherwise by position. A model with a feature that is not a raster band classifies rasters only if `--bands` gives a band for every feature.
 - New: `predict --bands 8,7,3` (library: `predict_raster(bands=)`) gives the raster bands to read, in the order of the features.
 - `ModelBundle.check_bands` returns the band numbers that are read, and `predict_array` takes the bands of the features. Model format 2; tiles of earlier runs are not reused.
 
@@ -70,7 +70,7 @@ Outputs:
 - One Cloud Optimized GeoTIFF per output, instead of a folder of tiles and a `.vrt`. The `gdal_merge.py` step is gone.
 - `predict` writes the class (`_S.tif`) and confidence (`_M.tif`) rasters directly.
 - Probabilities are `uint8` 0-254 with nodata 255 and a band scale of 1/254 (before: `uint16` 0-255 without nodata). Confidence is stored the same way.
-- `_S.tif` holds class codes numbered from 1, or the codes of `--class_table`, with nodata 255 (before: positions in the label map starting from 0, nodata 65535). The names are stored in the file, in `_classes.csv` and in a QGIS style, which replaces `_cmap.txt`. A raster attribute table is added when the GDAL Python bindings are installed.
+- `_S.tif` holds class codes numbered from 1, or the codes of `--class_table`, with nodata 255, or 65535 if a code is 255 or more (before: positions in the label map starting from 0, nodata 65535). The names are stored in the file, in `_classes.csv` and in a QGIS style, which replaces `_cmap.txt`. A raster attribute table is added when the GDAL Python bindings are installed.
 - `postprocess_prediction` does not accept probability rasters made with 0.1.x. Run `predict` again.
 
 Fixes:

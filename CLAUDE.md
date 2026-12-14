@@ -44,7 +44,7 @@ ruff (rules `E,F,I,B,UP,PTH,NPY,PD,SIM,RUF`, line length 88, `py310`; configured
 - `test_sampling.py` covers the library side of `sample_raster` and `set_band_descriptions`; `test_sample_raster.py` the command.
 - `test_model.py` covers the bundle: what `analysis` stores, wrapping bare classifiers, class tables, and the checks `predict` makes.
 - `test_predict_points.py` covers `predict_points` and `evaluate_predictions`; `test_mask.py` the masks in `sample_raster` and `predict_raster` (and the commands); `test_ranking.py` the probabilities of the cross-validation (`Fold.proba`, `predictions.csv`), `ranking_scores` and `group_bootstrap`.
-- `test_predict.py` tests the command (only its `predict()` helper depends on the output format), `test_inference.py` and `test_class_outputs.py` the library behind it.
+- `test_predict.py` tests the command (only its `predict()` helper depends on the output format), `test_inference.py` and `test_class_outputs.py` the library behind it, `test_postprocess.py` `postprocess_prediction` and `set_band_description`.
 - `test_api.py` covers the public API and `__version__`.
 - `tests/test_all.py` (marked `slow`) are smoke tests on the demo data that only check that nothing raises. They sample the demo table themselves.
 - Tests write only to temporary directories.
@@ -72,7 +72,7 @@ The commands form a pipeline connected only by files:
 
 Band order of `_C` equals label map order (`model.classes_`). Values in `_S` are class codes: numbered from 1 with digit-only names in numeric order, or from `--class_table`. Probabilities and confidence are integers with a band scale (`uint8`: 0–254, nodata 255).
 
-Permutation importance in `analysis` is always seeded with 42, not with `--random_seed`.
+Permutation importance in `analysis` and `feature_selection` is always seeded with 42, not with `--random_seed`.
 
 ## Status and decisions
 
@@ -86,7 +86,7 @@ Releases are tagged `vX.Y.Z` on `sykefi/point-eo`, the upstream of the `origin` 
 
 ## Documentation and releases
 
-User-facing command docs are in `docs/demo.md` (`docs/demo_command_unix.md` has the same commands for bash/zsh, with `\` continuations and shell variables for the time-stamped run folder; keep it in step with `demo.md`; plus `docs/docs_fin.md`, a short Finnish quick start, and a Python API notebook, `docs/demo_notebook.ipynb`, which calls `predict_points`, `predict_array` and `predict_raster`; no Jupyter in the environment, so check it by executing its code cells). Release notes go in `changelog.md`, with the version in `pyproject.toml` only. The notebook imports from `point_eo` (the public API) and trains with the library. Work happens on `dev` and is merged to `main` by pull request.
+User-facing command docs are in `docs/demo.md` (`docs/demo_command_unix.md` has the same commands for bash/zsh, with `\` continuations and shell variables for the time-stamped run folder; keep it in step with `demo.md`; plus `docs/docs_fin.md`, a short Finnish quick start, and a Python API notebook, `docs/demo_notebook.ipynb`, which calls `predict_points`, `predict_array` and `predict_raster`; no Jupyter in the environment, so check it by executing its code cells). The overview in `README.md` is a Mermaid diagram of the pipeline; keep it in step with the commands. Release notes go in `changelog.md`, with the version in `pyproject.toml` only. The notebook imports from `point_eo` (the public API) and trains with the library. Work happens on `dev` and is merged to `main` by pull request.
 
 ## Other instructions
 

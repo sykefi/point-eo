@@ -49,7 +49,8 @@ def add_args(subparser):
         type=positive_int,
         default=5,
         help="The number of cross-validation folds. If set as 1, calculates a single "
-        "stratified train-test split with 20 %% of the data for testing. Default 5",
+        "train-test split with 20 %% for testing: of the blocks or groups, or with "
+        "--cv random of the rows, stratified. Default 5",
     )
     parser.add_argument(
         "--no_permutation_importance",

@@ -4,7 +4,7 @@ The raster is the window of the Syke Sentinel-2 reflectance mosaic of summer 201
 (Paituli STAC collection `syke_sentinel2_reflectance_mosaics_2017_2021_at_fmi`,
 item `S2R_2018su`, CC BY 4.0, contains modified Copernicus Sentinel data) that
 covers the area of the demo points. Nothing is masked: the mosaic has data outside
-Finland too. Only the window is downloaded (about 40 MB).
+Finland too. Only the window is downloaded (44 MB).
 
     pixi run demo-data
     python data/make_demo_raster.py                          # without pixi

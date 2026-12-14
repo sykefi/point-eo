@@ -14,7 +14,40 @@ See the [demo notebook](docs/demo_notebook.ipynb) for a demo of the Python API.
 
 ## Overview
 
-![Overview](docs/images/point-eo-overview.png)
+```mermaid
+flowchart TD
+    pts[/"Points with a class"/]
+    ras[/"Raster"/]
+    smp["point-eo sample_raster"]
+    tab[("GeoPackage: class and band values at each point")]
+    ana["point-eo analysis"]
+    rep[/"Cross-validation metrics and figures"/]
+    mdl[("model.pkl")]
+    prd["point-eo predict"]
+    prc[/"_C.tif: probability of every class"/]
+    prs[/"_S.tif: most probable class"/]
+    prm[/"_M.tif: probability of that class"/]
+    fsl["point-eo feature_selection"]
+    pst["point-eo postprocess_prediction"]
+    upd[/"New _S.tif and _M.tif, e.g. with another class table"/]
+
+    pts --> smp
+    ras --> smp
+    smp --> tab
+    tab --> ana
+    ana --> rep
+    ana --> mdl
+    mdl --> prd
+    ras --> prd
+    prd --> prc
+    prd --> prs
+    prd --> prm
+    tab -.-> fsl
+    prc -.-> pst
+    pst -.-> upd
+```
+
+Dashed arrows are optional steps.
 
 ## Installation
 
@@ -28,7 +61,7 @@ pip install git+https://github.com/sykefi/point-eo
 
 (On Linux and macOS, activate with `source .venv/bin/activate`.)
 
-The GDAL Python bindings (`osgeo`) are optional. Only the raster attribute table of the class raster needs them, and `predict` skips it without them. To get them, use conda-forge. The easiest way is [pixi](https://pixi.sh), which also gives the development environment:
+The GDAL Python bindings (`osgeo`) are optional. Only the raster attribute table of the class raster needs them, and `predict` and `postprocess_prediction` skip it without them. To get them, use conda-forge. The easiest way is [pixi](https://pixi.sh), which also gives the development environment:
 
 ```cmd
 git clone https://github.com/sykefi/point-eo

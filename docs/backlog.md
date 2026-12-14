@@ -20,9 +20,9 @@ Ideas and open items left over from the 0.2.0 rewrite. The analysis and plans th
 - **Spatial blocks check:** tell the user whether `--block_size` is larger than the spatial autocorrelation range.
 - **Calibration:** optional `CalibratedClassifierCV` and a reliability plot, for users who threshold the confidence raster.
 - **Other models:** `--model rf|extra_trees|hist_gbm` and `--tune` with `RandomizedSearchCV` inside the cross-validation folds. The result stays an ordinary scikit-learn estimator. TPOT was removed because its search leaked test data; do not bring that back.
-- **Importance:** grouped permutation for correlated neighbouring bands (document the bias until then); `n_jobs` for `SequentialFeatureSelector`.
+- **Importance:** grouped permutation for correlated neighbouring bands; `n_jobs` for `SequentialFeatureSelector`.
 - **Sampling output:** GeoParquet beside the GeoPackage, without its limits on column names and count (needs `pyarrow`).
-- **Model format:** `skops` instead of pickle (pickles execute code when loaded; the docs should say so). Add `nodata` and the `dropna` policy to the `ModelBundle` once something records them, so that `predict` can warn when it differs from training (today the user must repeat `--dropna`).
+- **Model format:** `skops` instead of pickle (pickles execute code when loaded). Add `nodata` and the `dropna` policy to the `ModelBundle` once something records them, so that `predict` can warn when it differs from training (today the user must repeat `--dropna`).
 - **Faster inference, only if a benchmark calls for it:** `float32` input, ONNX or `treelite`.
 
 ## Code quality

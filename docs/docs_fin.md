@@ -103,7 +103,7 @@ PowerShellissä `` ` `` ja UNIX-komentorivillä `\`).
    - `_classes.csv` ja `_S.qml`: luokkien koodit, nimet ja värit sekä QGIS-tyyli
 
    Omat luokkakoodit ja värit annetaan `--class_table`-tiedostolla (sarakkeet
-   `code,name,color`). Jos ajo keskeytyy, aja sama komento uudelleen: valmiita
+   `code,name[,label][,color]`). Jos ajo keskeytyy, aja sama komento uudelleen: valmiita
    ruutuja ei lasketa uudestaan. Jos muisti loppuu, pienennä arvoa `--memory_mb`.
 
 Luokka- ja varmuusrasterit voi tehdä uudelleen todennäköisyysrasterista komennolla
