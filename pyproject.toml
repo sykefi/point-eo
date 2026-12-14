@@ -1,36 +1,97 @@
 [project]
 name = "point-eo"
-version = "0.1.0"
-description = "Python library and module for training machine learning models on point-based EO data and large rasters. "
+version = "0.2.0"
+description = "Python library and CLI for training machine learning models on point-based EO data and large rasters."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
+# The GDAL Python bindings (`osgeo`) are optional: with them, class rasters get a
+# raster attribute table. They are not listed here because they cannot be
+# installed reliably from PyPI; pixi installs them from conda-forge, see
+# [tool.pixi.dependencies].
 dependencies = [
-    "dask>=2025.5.0",
-    "joblib>=1.5.0",
-    "matplotlib>=3.10.3",
-    "pandas>=2.2.3",
-    "scikit-learn>=1.6.1",
-    "scipy>=1.15.3",
-    "seaborn>=0.13.2",
-    "tqdm>=4.67.1",
-    "xarray>=2025.4.0",
-    "tpot>=0.12.2",
+    "geopandas>=1.0",
+    "joblib>=1.3",
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyogrio>=0.7.2",
+    "rasterio>=1.3.9",
+    "scikit-learn>=1.5.2",
+    "seaborn>=0.13",
+    "shapely>=2.0",
+    "tqdm>=4.66",
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[dependency-groups]
-dev = [
-    "pytest>=8.3.5",
-]
+[project.optional-dependencies]
+# Used by docs/demo_notebook.ipynb only (ipykernel lets VS Code and Jupyter run it)
+notebook = ["ipykernel>=6", "rioxarray", "xarray"]
 
 [project.scripts]
 point-eo = "point_eo.cli:main"
 point_eo = "point_eo.cli:main"
 
-[project.optional-dependencies]
-test = [
-    "pytest"
-]
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.pixi.workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "win-64", "osx-arm64"]
+
+# Installed from conda-forge. These take precedence over the PyPI requirements
+# in [project], so keep the version limits of the two lists in sync.
+[tool.pixi.dependencies]
+python = "3.12.*"
+gdal = "*"
+geopandas = ">=1.0"
+joblib = ">=1.3"
+matplotlib = ">=3.8"
+numpy = ">=1.26"
+pandas = ">=2.1"
+pyogrio = ">=0.7.2"
+rasterio = ">=1.3.9"
+rioxarray = "*"
+scikit-learn = ">=1.5.2"
+seaborn = ">=0.13"
+shapely = ">=2.0"
+tqdm = ">=4.66"
+xarray = "*"
+
+[tool.pixi.pypi-dependencies]
+point-eo = { path = ".", editable = true }
+
+# Development tools from conda-forge, used by the default environment: ipykernel
+# runs docs/demo_notebook.ipynb in VS Code (pick the interpreter .pixi/envs/default).
+[tool.pixi.feature.dev.dependencies]
+ipykernel = ">=6"
+ruff = "*"
+ty = "*"
+
+[tool.pixi.environments]
+default = ["dev"]
+
+[tool.pixi.tasks]
+demo-data = "python data/make_demo_raster.py"
+test = { cmd = "pytest tests", depends-on = ["demo-data"] }
+lint = "ruff check ."
+format = "ruff format ."
+format-check = "ruff format --check ."
+typecheck = "ty check src"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+# Python code blocks in the markdown files are sketches, not formatted code
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "PTH", "NPY", "PD", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: tests that use the demo data (deselect with -m 'not slow')"]

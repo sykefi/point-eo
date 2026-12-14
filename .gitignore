@@ -160,3 +160,10 @@ cython_debug/
 #.idea/
 
 test_project/
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Demo raster, downloaded by data/make_demo_raster.py (pixi run demo-data)
+data/s2_2018_lataseno.tif
+docs/predict_output/

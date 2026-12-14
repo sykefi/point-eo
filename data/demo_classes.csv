@@ -1,0 +1,16 @@
+code,name,label,color
+5,5,Road and rail networks and associated land,#cc0000
+23,23,Broad-leaved forest on mineral soil,#80ff00
+24,24,Broad-leaved forest on peatland,#4d9900
+25,25,Coniferous forest on mineral soil,#00a600
+28,28,Mixed forest on mineral soil,#b3d900
+32,32,Moors and heathland,#a6ff80
+33,33,"Transitional woodland/shrub, cc <10%",#d9f26b
+34,34,"Transitional woodland/shrub, cc 10-30%, on mineral soil",#a6f200
+35,35,"Transitional woodland/shrub, cc 10-30%, on peatland",#7a8f3c
+39,39,Bare rock,#cccccc
+40,40,Sparsely vegetated areas,#ccffcc
+42,42,"Inland marshes, aquatic",#a6a6ff
+43,43,Peatbogs,#4d4dff
+47,47,Water courses,#00ccf2
+48,48,Water bodies,#80f2e6
